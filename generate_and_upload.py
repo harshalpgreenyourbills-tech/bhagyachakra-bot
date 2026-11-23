@@ -140,7 +140,7 @@ def generate_content_with_gemini(mode: str, date_str: str, weekday_mr: str) -> d
 """
 
     response = client.models.generate_content(
-        model="gemini-2.5-flash",
+        model="gemini-3.8-flash",
         contents=prompt,
         config={"response_mime_type": "application/json"},
     )
