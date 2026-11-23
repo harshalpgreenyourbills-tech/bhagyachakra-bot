@@ -141,7 +141,7 @@ def generate_content_with_gemini(mode: str, date_str: str, weekday_mr: str) -> d
     models_to_try = ["gemini-3.8-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite"]
     last_error = None
     for model_name in models_to_try:
-        for attempt in range(2):
+        for attempt in range(3):
             try:
                 print(f"Trying model: {model_name} (attempt {attempt + 1})")
                 response = client.models.generate_content(
@@ -153,7 +153,7 @@ def generate_content_with_gemini(mode: str, date_str: str, weekday_mr: str) -> d
             except Exception as e:
                 last_error = e
                 print(f"Model {model_name} failed: {e}")
-                time.sleep(5)
+                time.sleep(20)
     raise RuntimeError(f"All Gemini models failed. Last error: {last_error}")
 
 
