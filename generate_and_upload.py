@@ -3,6 +3,7 @@ import asyncio
 import datetime
 import json
 import os
+import random
 import subprocess
 import time
 from pathlib import Path
@@ -106,8 +107,8 @@ def generate_content_with_gemini(mode: str, date_str: str, weekday_mr: str) -> d
 """
     elif mode == "short_morning":
         prompt = f"""
-{date_str} ({weekday_mr}) साठी 'आजच्या ३ सर्वात भाग्यवान राशी आणि खास उपाय' या विषयावर ४० सेकंदांचा मराठी YouTube Short बनवायचा आहे.
-खालील JSON फॉरमॅटमध्ये ओरिजिनल माहिती द्या:
+{date_str} ({weekday_mr}) साठी 'आजच्या ३ सर्वात भाग्यवान राशी आणि खास उपाय' या विषयावर ३५-४० सेकंदांचा वेगवान व आकर्षक मराठी YouTube Short बनवायचा आहे.
+व्हिडिओत ४ बदलते सीन्स असतील. प्रत्येक स्लाईडवर मजकूर छोटा आणि वाचायला सोपा ठेवा. खालील JSON फॉरमॅटमध्येच उत्तर द्या:
 
 {{
   "title": "{date_str} आजच्या ३ सर्वात भाग्यवान राशी 🔥 | आजचे राशीभविष्य #shorts #rashibhavishya",
@@ -115,17 +116,32 @@ def generate_content_with_gemini(mode: str, date_str: str, weekday_mr: str) -> d
   "tags": ["shorts", "आजचे राशीभविष्य", "lucky rashi today", "मराठी राशीभविष्य"],
   "slides": [
     {{
-      "heading": "आजच्या ३ भाग्यवान राशी",
-      "bullet_points": ["१. पहिली भाग्यवान रास", "२. दुसरी भाग्यवान रास", "३. तिसरी भाग्यवान रास", "आजचा अचूक उपाय"],
-      "narration": "३५ ते ४५ सेकंदांत वाचून होईल अशी आकर्षक मराठी स्क्रिप्ट (३ भाग्यवान राशी व छोटा उपाय)."
+      "heading": "आजच्या ३ भाग्यवान राशी!",
+      "bullet_points": ["तारीख: {date_str}", "आज कोणाचे नशीब चमकणार?"],
+      "narration": "नमस्कार! {date_str} च्या आजच्या दिवशी या ३ राशींचे नशीब सोन्यासारखे चमकणार आहे, तुमची रास आहे का ते पहा!"
+    }},
+    {{
+      "heading": "१. पहिली भाग्यवान रास",
+      "bullet_points": ["नवीन आर्थिक संधी", "अडकलेली कामे पूर्ण होणार"],
+      "narration": "पहिली भाग्यवान रास आणि त्यांच्यासाठी आजचा सर्वात मोठा फायदा (२ छोटी वाक्ये)."
+    }},
+    {{
+      "heading": "२. दुसरी आणि तिसरी रास",
+      "bullet_points": ["दुसरी रास: कामात यश", "तिसरी रास: शुभ बातमी"],
+      "narration": "दुसऱ्या आणि तिसऱ्या भाग्यवान राशींची नावे व आजचा मुख्य लाभ (२-३ छोटी वाक्ये)."
+    }},
+    {{
+      "heading": "आजचा अचूक उपाय ✨",
+      "bullet_points": ["दिवस शुभ जाण्यासाठी सोपा उपाय", "रोजच्या भविष्यासाठी Subscribe करा!"],
+      "narration": "आजचा दिवस अधिक शुभ करण्यासाठी हा छोटा उपाय नक्की करा आणि चॅनेलला सबस्क्राईब करायला विसरू नका!"
     }}
   ]
 }}
 """
     else:
         prompt = f"""
-{date_str} ({weekday_mr}) च्या आसपास येणारे सण-उत्सव, वार विशेष (उदा. {weekday_mr} चा देवपूजा/उपासना विधी) किंवा ज्योतिषीय टीप यावर ४० सेकंदांचा मराठी YouTube Short बनवायचा आहे.
-खालील JSON फॉरमॅटमध्ये ओरिजिनल माहिती द्या:
+{date_str} ({weekday_mr}) साठी वार विशेष किंवा सण-उत्सव व ज्योतिषीय टीप यावर ३५-४० सेकंदांचा आकर्षक मराठी YouTube Short बनवायचा आहे.
+व्हिडिओत ३ बदलते सीन्स असतील. खालील JSON फॉरमॅटमध्येच उत्तर द्या:
 
 {{
   "title": "{weekday_mr} विशेष उपाय आणि सण-उत्सव माहिती ✨ | {date_str} #shorts #jyotish",
@@ -133,9 +149,19 @@ def generate_content_with_gemini(mode: str, date_str: str, weekday_mr: str) -> d
   "tags": ["shorts", "ज्योतिष उपाय", "मराठी सण उत्सव", "Bhagya Chakra"],
   "slides": [
     {{
-      "heading": "{weekday_mr} विशेष उपाय",
-      "bullet_points": ["आजचे आध्यात्मिक महत्त्व", "करायचा सोपा उपाय", "कोणती काळजी घ्यावी"],
-      "narration": "३५ ते ४५ सेकंदांत वाचून होईल अशी आकर्षक मराठी माहितीपूर्ण स्क्रिप्ट."
+      "heading": "{weekday_mr} विशेष महत्त्व",
+      "bullet_points": ["तारीख: {date_str}", "आजचा शुभ संकेत"],
+      "narration": "{weekday_mr} च्या दिवसाचे आध्यात्मिक महत्त्व सांगणारे २ आकर्षक वाक्ये."
+    }},
+    {{
+      "heading": "आज नक्की काय करावे?",
+      "bullet_points": ["सोपा व प्रभावी उपाय", "कोणती काळजी घ्यावी"],
+      "narration": "आज करायचा सोपा उपाय आणि टाळायची गोष्ट (२-३ छोटी वाक्ये)."
+    }},
+    {{
+      "heading": "शुभ संदेश ✨",
+      "bullet_points": ["सकारात्मक विचार", "चॅनेलला Subscribe करा!"],
+      "narration": "तुमचा आजचा दिवस मंगलमय जावो! अशाच माहितीसाठी भाग्यचक्र चॅनेलला सबस्क्राईब करा."
     }}
   ]
 }}
@@ -161,7 +187,7 @@ def generate_content_with_gemini(mode: str, date_str: str, weekday_mr: str) -> d
 
 
 async def generate_tts(text: str, voice: str, out_mp3: Path) -> None:
-    communicate = edge_tts.Communicate(text, voice, rate="+0%")
+    communicate = edge_tts.Communicate(text, voice, rate="+6%")
     await communicate.save(str(out_mp3))
 
 
@@ -188,24 +214,52 @@ def wrap_text(draw: ImageDraw.ImageDraw, text: str, font, max_width: int) -> lis
 
 
 def render_slide_image(
-    heading: str, bullets: list[str], out_png: Path, is_vertical: bool, font_path: str
+    heading: str, bullets: list[str], out_png: Path, is_vertical: bool, font_path: str, scene_idx: int = 0
 ) -> None:
     width, height = (1080, 1920) if is_vertical else (1920, 1080)
-    img = Image.new("RGB", (width, height), color=(18, 22, 46))
+    img = Image.new("RGB", (width, height), color=(10, 12, 34))
     draw = ImageDraw.Draw(img)
 
-    margin = 60 if not is_vertical else 50
+    # Cosmic vertical gradient
+    palettes = [
+        ((12, 14, 42), (42, 18, 68)),
+        ((16, 20, 48), (22, 48, 76)),
+        ((26, 14, 44), (58, 22, 54)),
+        ((10, 26, 42), (24, 52, 66)),
+    ]
+    top_c, bot_c = palettes[scene_idx % len(palettes)]
+    for y_pos in range(0, height, 4):
+        ratio = y_pos / height
+        r = int(top_c[0] + (bot_c[0] - top_c[0]) * ratio)
+        g = int(top_c[1] + (bot_c[1] - top_c[1]) * ratio)
+        b = int(top_c[2] + (bot_c[2] - top_c[2]) * ratio)
+        draw.rectangle([0, y_pos, width, y_pos + 4], fill=(r, g, b))
+
+    # Decorative stars
+    rng = random.Random(scene_idx + 101)
+    for _ in range(70):
+        sx = rng.randint(20, width - 20)
+        sy = rng.randint(20, height - 20)
+        sr = rng.randint(2, 5)
+        star_color = (255, 225, 130) if rng.random() > 0.6 else (200, 215, 255)
+        draw.ellipse([sx - sr, sy - sr, sx + sr, sy + sr], fill=star_color)
+
+    margin = 70 if not is_vertical else 65
+    top_pad = 120 if not is_vertical else 260
+    bot_pad = 120 if not is_vertical else 280
+
+    # Glowing card
     draw.rounded_rectangle(
-        [margin, margin, width - margin, height - margin],
-        radius=30,
-        fill=(28, 34, 68),
-        outline=(212, 175, 55),
-        width=5,
+        [margin, top_pad, width - margin, height - bot_pad],
+        radius=36,
+        fill=(18, 22, 52),
+        outline=(235, 185, 65),
+        width=6,
     )
 
-    title_size = 64 if not is_vertical else 58
-    body_size = 44 if not is_vertical else 42
-    brand_size = 32
+    title_size = 66 if not is_vertical else 64
+    body_size = 46 if not is_vertical else 46
+    brand_size = 36
 
     if font_path:
         font_title = ImageFont.truetype(font_path, title_size)
@@ -216,22 +270,31 @@ def render_slide_image(
         font_body = ImageFont.load_default()
         font_brand = ImageFont.load_default()
 
-    draw.text((margin + 50, margin + 40), "भाग्यचक्र | आजचे राशीभविष्य", fill=(212, 175, 55), font=font_brand)
+    # Golden pill badge
+    badge_y = top_pad - 32
+    draw.rounded_rectangle(
+        [margin + 45, badge_y, margin + 590, badge_y + 64],
+        radius=32,
+        fill=(235, 185, 65),
+    )
+    draw.text((margin + 75, badge_y + 12), "भाग्यचक्र | आजचे राशीभविष्य", fill=(18, 20, 42), font=font_brand)
 
-    y = margin + 130
-    for line in wrap_text(draw, heading, font_title, width - 2 * margin - 100):
-        draw.text((margin + 50, y), line, fill=(255, 248, 225), font=font_title)
-        y += title_size + 18
+    # Heading
+    y = top_pad + 95
+    for line in wrap_text(draw, heading, font_title, width - 2 * margin - 110):
+        draw.text((margin + 55, y), line, fill=(255, 232, 145), font=font_title)
+        y += title_size + 20
 
-    draw.line([(margin + 50, y + 10), (width - margin - 50, y + 10)], fill=(212, 175, 55), width=3)
-    y += 50
+    draw.line([(margin + 55, y + 12), (width - margin - 55, y + 12)], fill=(235, 185, 65), width=4)
+    y += 55
 
+    # Bullets
     for b in bullets:
-        for idx, line in enumerate(wrap_text(draw, f"• {b}", font_body, width - 2 * margin - 120)):
-            prefix_x = margin + 60 if idx == 0 else margin + 95
-            draw.text((prefix_x, y), line, fill=(235, 240, 255), font=font_body)
-            y += body_size + 16
-        y += 20
+        for idx, line in enumerate(wrap_text(draw, f"• {b}", font_body, width - 2 * margin - 130)):
+            prefix_x = margin + 65 if idx == 0 else margin + 100
+            draw.text((prefix_x, y), line, fill=(245, 248, 255), font=font_body)
+            y += body_size + 20
+        y += 28
 
     img.save(str(out_png))
 
@@ -320,6 +383,7 @@ def main():
     weekday_mr = MARATHI_DAYS[target_date.weekday()]
     voice = pick_voice(args.mode, target_date)
     is_vertical = args.mode != "long"
+    width, height = (1080, 1920) if is_vertical else (1920, 1080)
     font_path = find_devanagari_font()
 
     print(f"Generating {args.mode} for {date_str} ({weekday_mr}) using voice {voice}...")
@@ -336,13 +400,17 @@ def main():
 
         asyncio.run(generate_tts(slide["narration"], voice, mp3_path))
         duration = get_audio_duration(mp3_path)
-        render_slide_image(slide["heading"], slide["bullet_points"], png_path, is_vertical, font_path)
+        render_slide_image(slide["heading"], slide["bullet_points"], png_path, is_vertical, font_path, scene_idx=idx)
 
+        vf = (
+            f"scale={width*2}:{height*2},"
+            f"zoompan=z='min(zoom+0.0006,1.08)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s={width}x{height}:fps=25"
+        )
         subprocess.run(
             [
                 FFMPEG_EXE, "-y", "-loop", "1", "-i", str(png_path),
-                "-i", str(mp3_path), "-c:v", "libx264", "-tune", "stillimage",
-                "-c:a", "aac", "-b:a", "192k", "-pix_fmt", "yuv420p",
+                "-i", str(mp3_path), "-vf", vf,
+                "-c:v", "libx264", "-c:a", "aac", "-b:a", "192k", "-pix_fmt", "yuv420p",
                 "-t", f"{duration:.2f}", str(seg_mp4),
             ],
             check=True,
