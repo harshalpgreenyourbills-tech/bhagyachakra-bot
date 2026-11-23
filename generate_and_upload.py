@@ -8,13 +8,16 @@ import time
 from pathlib import Path
 
 import edge_tts
+import imageio_ffmpeg
 import pytz
 from google import genai
 from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaFileUpload
+from mutagen.mp3 import MP3
 from PIL import Image, ImageDraw, ImageFont
 
+FFMPEG_EXE = imageio_ffmpeg.get_ffmpeg_exe()
 IST = pytz.timezone("Asia/Kolkata")
 
 MARATHI_MONTHS = {
@@ -163,12 +166,7 @@ async def generate_tts(text: str, voice: str, out_mp3: Path) -> None:
 
 
 def get_audio_duration(audio_path: Path) -> float:
-    cmd = [
-        "ffprobe", "-v", "error", "-show_entries", "format=duration",
-        "-of", "default=noprint_wrappers=1:nokey=1", str(audio_path)
-    ]
-    out = subprocess.check_output(cmd).decode().strip()
-    return float(out)
+    return float(MP3(str(audio_path)).info.length)
 
 
 def wrap_text(draw: ImageDraw.ImageDraw, text: str, font, max_width: int) -> list[str]:
@@ -264,7 +262,7 @@ def assemble_video(segment_videos: list[Path], out_mp4: Path) -> None:
 
     subprocess.run(
         [
-            "ffmpeg", "-y", "-f", "concat", "-safe", "0",
+            FFMPEG_EXE, "-y", "-f", "concat", "-safe", "0",
             "-i", str(concat_file), "-c", "copy", str(out_mp4)
         ],
         check=True,
@@ -342,7 +340,7 @@ def main():
 
         subprocess.run(
             [
-                "ffmpeg", "-y", "-loop", "1", "-i", str(png_path),
+                FFMPEG_EXE, "-y", "-loop", "1", "-i", str(png_path),
                 "-i", str(mp3_path), "-c:v", "libx264", "-tune", "stillimage",
                 "-c:a", "aac", "-b:a", "192k", "-pix_fmt", "yuv420p",
                 "-t", f"{duration:.2f}", str(seg_mp4),
