@@ -4,7 +4,7 @@ import datetime
 import json
 import os
 import subprocess
-import sys
+import time
 from pathlib import Path
 
 import edge_tts
@@ -55,7 +55,6 @@ def pick_voice(mode: str, target_date: datetime.datetime) -> str:
         return "mr-IN-AarohiNeural"
     if mode == "short_afternoon":
         return "mr-IN-ManoharNeural"
-    # Even dates: Female (Aarohi), Odd dates: Male (Manohar)
     return "mr-IN-AarohiNeural" if target_date.day % 2 == 0 else "mr-IN-ManoharNeural"
 
 
@@ -139,12 +138,23 @@ def generate_content_with_gemini(mode: str, date_str: str, weekday_mr: str) -> d
 }}
 """
 
-    response = client.models.generate_content(
-        model="gemini-3.8-flash",
-        contents=prompt,
-        config={"response_mime_type": "application/json"},
-    )
-    return json.loads(response.text)
+    models_to_try = ["gemini-3.8-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite"]
+    last_error = None
+    for model_name in models_to_try:
+        for attempt in range(2):
+            try:
+                print(f"Trying model: {model_name} (attempt {attempt + 1})")
+                response = client.models.generate_content(
+                    model=model_name,
+                    contents=prompt,
+                    config={"response_mime_type": "application/json"},
+                )
+                return json.loads(response.text)
+            except Exception as e:
+                last_error = e
+                print(f"Model {model_name} failed: {e}")
+                time.sleep(5)
+    raise RuntimeError(f"All Gemini models failed. Last error: {last_error}")
 
 
 async def generate_tts(text: str, voice: str, out_mp3: Path) -> None:
@@ -186,7 +196,6 @@ def render_slide_image(
     img = Image.new("RGB", (width, height), color=(18, 22, 46))
     draw = ImageDraw.Draw(img)
 
-    # Subtle gold border card
     margin = 60 if not is_vertical else 50
     draw.rounded_rectangle(
         [margin, margin, width - margin, height - margin],
@@ -209,10 +218,8 @@ def render_slide_image(
         font_body = ImageFont.load_default()
         font_brand = ImageFont.load_default()
 
-    # Brand header
     draw.text((margin + 50, margin + 40), "भाग्यचक्र | आजचे राशीभविष्य", fill=(212, 175, 55), font=font_brand)
 
-    # Heading
     y = margin + 130
     for line in wrap_text(draw, heading, font_title, width - 2 * margin - 100):
         draw.text((margin + 50, y), line, fill=(255, 248, 225), font=font_title)
@@ -221,7 +228,6 @@ def render_slide_image(
     draw.line([(margin + 50, y + 10), (width - margin - 50, y + 10)], fill=(212, 175, 55), width=3)
     y += 50
 
-    # Bullets
     for b in bullets:
         for idx, line in enumerate(wrap_text(draw, f"• {b}", font_body, width - 2 * margin - 120)):
             prefix_x = margin + 60 if idx == 0 else margin + 95
