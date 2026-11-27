@@ -1,8 +1,9 @@
-name: Daily Long Rashibhavishya (9 PM IST)
+name: Daily Long Rashibhavishya (Build 6 PM, Publish 8:30 PM IST)
 
 on:
   schedule:
-    - cron: '30 15 * * *'
+    # 12:30 UTC = 6:00 PM IST
+    - cron: '30 12 * * *'
   workflow_dispatch:
 
 jobs:
@@ -13,16 +14,16 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Install FFmpeg and Marathi Fonts
+      - name: Install Marathi Fonts
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg fonts-noto-core
+          sudo apt-get install -y --no-install-recommends fonts-noto-core
       - name: Install Python dependencies
         run: pip install -r requirements.txt
-      - name: Generate and Upload Video
+      - name: Generate and Schedule Long Video
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
           YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
           YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
-        run: python generate_and_upload.py --mode long
+        run: python generate_and_upload.py --mode long --target-chars 5500 --publish-hour-ist 20 --publish-minute-ist 30
