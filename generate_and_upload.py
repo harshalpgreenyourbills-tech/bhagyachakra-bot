@@ -61,7 +61,7 @@ def clean_marathi_text(text: str) -> str:
     """Strips emojis, zodiac symbols, and unsupported glyphs that render as □ boxes."""
     if not text:
         return ""
-    cleaned = re.sub(r"[\U00010000-\U0010ffff\u2600-\u27bf\u2b50\u200d\ufe0f•□▪▫●○◆◇▶►]+", "", text)
+    cleaned = re.sub(r"[A-Za-z\U00010000-\U0010ffff\u2600-\u27bf\u2b50\u200d\ufe0f•□▪▫●○◆◇▶►]+", "", text)
     cleaned = re.sub(r"\(\s*\)", "", cleaned)
     return re.sub(r"\s+", " ", cleaned).strip()
 
@@ -239,7 +239,7 @@ heading आणि highlights मध्ये इमोजी वापरू न
       "id": "cta",
       "rashi_index": 0,
       "heading": "संपूर्ण राशीभविष्य पहा",
-      "highlights": ["खालील व्हिडिओवर क्लिक करा", "चॅनेलला Subscribe करा"],
+      "highlights": ["खालील व्हिडिओवर क्लिक करा", "चॅनेलला सबस्क्राईब करा"],
       "narration": "संपूर्ण १२ राशींचे आजचे भविष्य पाहण्यासाठी खालील लिंकवर क्लिक करा आणि सबस्क्राईब करा!"
     }}
   ]
@@ -481,17 +481,16 @@ def render_marathi_thumbnail(
 
 
 def prepare_smooth_background(raw_bg: Path, smooth_bg: Path, is_vertical: bool) -> None:
-    """Creates a slowed (1.45x) ping-pong seamless loop of celestial.mp4 so there's zero visible cut."""
+    """Creates a slowed (1.45x) low-RAM smooth fade-in/fade-out loop of celestial.mp4."""
     width, height = (1080, 1920) if is_vertical else (1920, 1080)
-    # Trim first 45s (slowed to ~65s forward + 65s reverse = 130s seamless loop!) to keep pre-render fast
     subprocess.run(
         [
-            FFMPEG_EXE, "-y", "-t", "45", "-i", str(raw_bg),
-            "-filter_complex",
-            f"[0:v]scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height},setsar=1,"
-            f"setpts=1.45*PTS,split[fwd][rev_in];[rev_in]reverse[rev];[fwd][rev]concat=n=2:v=1:a=0[vout]",
-            "-map", "[vout]",
-            "-c:v", "libx264", "-preset", "veryfast", "-crf", "24", "-pix_fmt", "yuv420p", "-r", "24",
+            FFMPEG_EXE, "-y", "-t", "90", "-i", str(raw_bg),
+            "-vf",
+            f"scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height},setsar=1,"
+            f"setpts=1.45*PTS,fade=t=in:st=0:d=2.5,fade=t=out:st=127.5:d=2.5",
+            "-an",
+            "-c:v", "libx264", "-preset", "ultrafast", "-crf", "24", "-pix_fmt", "yuv420p", "-r", "24",
             str(smooth_bg),
         ],
         check=True,
@@ -714,9 +713,9 @@ def main():
         if is_vertical and idx == len(parts) - 1:
             cta_text = "संपूर्ण १२ राशींसाठी खालील व्हिडिओ पहा"
         elif not is_vertical and idx == 7:
-            cta_text = "तुमची रास कोणती? कमेंटमध्ये नक्की सांगा आणि Like करा!"
+            cta_text = "तुमची रास कोणती? कमेंटमध्ये नक्की सांगा आणि लाईक करा!"
         elif not is_vertical and idx == len(parts) - 1:
-            cta_text = f"Like, Share आणि Subscribe करा | {god_name}"
+            cta_text = f"लाईक, शेअर आणि सबस्क्राईब करा | {god_name}"
 
         render_highlight_overlay(
             part["heading"], part.get("highlights", []), card_png, is_vertical, font_path, cta_text=cta_text
