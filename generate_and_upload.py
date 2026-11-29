@@ -1,5 +1,4 @@
 import argparse
-import sys
 import asyncio
 import base64
 import datetime
@@ -7,8 +6,8 @@ import json
 import os
 import re
 import shutil
-import struct
 import subprocess
+import sys
 import time
 import wave
 from pathlib import Path
@@ -18,22 +17,22 @@ import imageio_ffmpeg
 import pytz
 from google import genai
 from google.genai import types
-from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaFileUpload
+from google.oauth2.credentials import Credentials
 from mutagen.mp3 import MP3
 from PIL import Image, ImageDraw, ImageFont
 
-FFMPEG_EXE = imageio_ffmpeg.get_ffmpeg_exe()
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(line_buffering=True)
 if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(line_buffering=True)
 
 IST = pytz.timezone("Asia/Kolkata")
-ROOT_DIR = Path(__file__).resolve().parent
-ASSETS_DIR = ROOT_DIR / "assets"
-STRATEGY_FILE = ROOT_DIR / "strategy_notes.json"
+ASSETS_DIR = Path("assets")
+STRATEGY_FILE = ASSETS_DIR / "strategy.json"
+CTA_PILL_GIF = ASSETS_DIR / "cta" / "subscribe_pill.gif"
+FFMPEG_EXE = imageio_ffmpeg.get_ffmpeg_exe()
 
 MARATHI_MONTHS = {
     1: "जानेवारी", 2: "फेब्रुवारी", 3: "मार्च", 4: "एप्रिल",
@@ -46,29 +45,48 @@ MARATHI_DAYS = {
     4: "शुक्रवार", 5: "शनिवार", 6: "रविवार",
 }
 
+WEEKDAY_TEMPLATE_FILES = {
+    0: "MONDAY.jpeg",
+    1: "TUESDAY.jpeg",
+    2: "WEDNESDAY.jpeg",
+    3: "THURSDAY.jpeg",
+    4: "FRIDAY.jpeg",
+    5: "SATURDAY.jpeg",
+    6: "SUNDAY.jpeg",
+}
+
 GOD_NAME_MAPPING = {
-    0: ("हर हर महादेव", "monday_shiva.png"),
-    1: ("जय बजरंग बली", "tuesday_hanuman.png"),
-    2: ("जय श्री कृष्ण", "wednesday_krishna.png"),
-    3: ("जय श्री विष्णु भगवान", "thursday_vishnu.png"),
-    4: ("जय माँ लक्ष्मी", "friday_lakshmi.png"),
-    5: ("जय श्री शनिदेव", "saturday_shani.png"),
-    6: ("जय श्री सूर्यदेव", "sunday_surya.png"),
+    0: ("भगवान शंकर", "monday_shiva.png"),
+    1: ("श्री गणेश आणि हनुमानजी", "tuesday_ganesha.png"),
+    2: ("श्री विठ्ठल आणि गणपती बाप्पा", "wednesday_vitthal.png"),
+    3: ("श्री दत्तगुरु आणि स्वामी समर्थ", "thursday_datta.png"),
+    4: ("महालक्ष्मी माता", "friday_lakshmi.png"),
+    5: ("शनिदेव आणि मारुतीराया", "saturday_hanuman.png"),
+    6: ("सूर्यदेव", "sunday_surya.png"),
 }
 
 ZODIAC_FILES = [
     "01_mesh.png", "02_vrishabh.png", "03_mithun.png", "04_kark.png",
-    "05_singh.png", "06_kanya.png", "07_tula.png", "08_vrishchik.png",
+    "05_simha.png", "06_kanya.png", "07_tula.png", "08_vrishchik.png",
     "09_dhanu.png", "10_makar.png", "11_kumbh.png", "12_meen.png",
 ]
 
+AUDIO_MASTER_FILTER = (
+    "highpass=f=80,"
+    "equalizer=f=180:t=q:w=1.2:g=2.5,"
+    "equalizer=f=3200:t=q:w=1.5:g=1.5,"
+    "aecho=0.85:0.88:42|85:0.20|0.10,"
+    "acompressor=threshold=-18dB:ratio=3:attack=15:release=150,"
+    "loudnorm=I=-16:TP=-1.5:LRA=9"
+)
+
 
 def clean_marathi_text(text: str) -> str:
-    """Strips emojis, zodiac symbols, and unsupported glyphs that render as □ boxes."""
+    """Strips English letters/emojis so NotoSansDevanagari never renders missing-glyph boxes."""
     if not text:
         return ""
-    cleaned = re.sub(r"[A-Za-z\U00010000-\U0010ffff\u2600-\u27bf\u2b50\u200d\ufe0f•□▪▫●○◆◇▶►]+", "", text)
-    cleaned = re.sub(r"\(\s*\)", "", cleaned)
+    cleaned = re.sub(r"[A-Za-z]+", "", text)
+    cleaned = re.sub(r"[^\u0900-\u097F0-9\s.,!?:;\-–—/|()\'\"]+", "", cleaned)
     return re.sub(r"\s+", " ", cleaned).strip()
 
 
@@ -76,9 +94,8 @@ def find_devanagari_font() -> str:
     candidates = [
         "/usr/share/fonts/truetype/noto/NotoSansDevanagari-Bold.ttf",
         "/usr/share/fonts/truetype/noto/NotoSansDevanagari-Regular.ttf",
-        "/usr/share/fonts/opentype/noto/NotoSansDevanagari-Bold.ttf",
-        "C:/Windows/Fonts/NirmalaB.ttf",
-        "C:/Windows/Fonts/mangalb.ttf",
+        "/usr/share/fonts/truetype/lohit-devanagari/Lohit-Devanagari.ttf",
+        "/usr/share/fonts/truetype/freefont/FreeSansBold.ttf",
     ]
     for path in candidates:
         if os.path.exists(path):
@@ -94,7 +111,7 @@ def get_target_date(mode: str) -> datetime.datetime:
 
 
 def pick_voice(mode: str, target_date: datetime.datetime) -> tuple[str, str]:
-    """Returns (gemini_voice_name, edge_tts_fallback_voice)."""
+    """Returns (gemini_voice_name, edge_tts_voice)."""
     if mode == "short_morning":
         return ("Kore", "mr-IN-AarohiNeural")
     if mode == "short_afternoon":
@@ -149,7 +166,7 @@ def generate_content_with_gemini(
         prompt = f"""
 तुम्ही एक अनुभवी वैदिक ज्योतिषी आणि 'भाग्यचक्र' (Bhagya Chakra) YouTube चॅनेलचे स्क्रिप्ट लेखक आहात.
 दिनांक: {date_str} | वार: {weekday_mr} | आजचे विशेष दैवत: {god_name}
-एकूण स्क्रिप्टची लांबी अंदाजे {target_chars} अक्षरे असावी (५ ते ६ मिनिटांचा संतुलित व्हिडिओ).
+एकूण स्क्रिप्टची लांबी अंदाजे {target_chars} अक्षरे असावी (६ ते ७ मिनिटांचा संतुलित, प्रभावी व्हिडिओ).
 
 खालील अधिकृत पंचांग माहितीचाच वापर करा (अंदाजे आकडे लिहू नका):
 {panchang_facts}
@@ -158,15 +175,14 @@ def generate_content_with_gemini(
 
 खालील १५ भागांच्या अचूक JSON फॉरमॅटमध्येच पूर्ण मराठीत माहिती द्या (इतर कोणताही मजकूर लिहू नका).
 टीप: heading आणि highlights मध्ये कोणतेही इमोजी किंवा विशेष चिन्हे वापरू नका.
-- Part 1 (id: "intro"): थेट ३ सेकंदांचा लक्षवेधक हुक + चॅनेलचे स्वागत आणि {date_str} ({weekday_mr}) चे आध्यात्मिक महत्त्व.
+- Part 1 (id: "intro"): थेट २० सेकंदांचा जबरदस्त हुक — {date_str} ({weekday_mr}) चा शुभ योग सांगून आजच्या विशेष कोणत्या २ किंवा ३ राशींना मोठा धनलाभ व यश मिळणार आहे ते सुरुवातीलाच नावाने सांगा, आणि मग मेष ते मीन भविष्य पाहण्याचे आवाहन करा.
 - Part 2 (id: "panchang"): वरील सत्यापित पंचांगानुसार तिथी, नक्षत्र, योग, सूर्योदय-सूर्यास्त, अभिजीत मुहूर्त आणि राहुकाळ.
-- Part 3 ते 14 (id: "rashi_1" ते "rashi_12"): मेष ते मीन १२ राशी (प्रत्येक राशीत करिअर, आर्थिक स्थिती, आरोग्य, प्रेमजीवन आणि १ अचूक उपाय; आणि ६व्या राशीत कमेंट व लाईक करण्याचे आवाहन).
-- Part 15 (id: "extro"): आशीर्वाद, सबस्क्राईब विनंती आणि शेवटी "{god_name}" चा जयघोष.
+- Part 3 ते 14 (id: "rashi_1" ते "rashi_12"): मेष ते मीन १२ राशी (प्रत्येक राशीत करिअर, आर्थिक स्थिती, आरोग्य, प्रेमजीवन आणि १ अचूक उपाय; प्रत्येक राशी सुमारे २५-३२ सेकंदांत आटोपशीर लिहा; आणि ६व्या राशीत म्हणजेच कन्या/सिंह नंतर मध्यावर स्पष्टपणे सांगा: "मित्रांनो व्हिडिओला लाईक करा, कमेंटमध्ये {god_name} लिहा आणि नवीन असाल तर सबस्क्राईब जरूर करा").
+- Part 15 (id: "extro"): व्हिडिओ पूर्ण पाहिल्याबद्दल आभार, दररोज सर्वात आधी आजचे राशीभविष्य पाहण्यासाठी चॅनेलला सबस्क्राईब व मित्रांसोबत शेअर करण्याची विनंती आणि शेवटी "{god_name}" चा जयघोष.
 
 JSON फॉरमॅट:
 {{
   "title": "{date_str} आजचे राशीभविष्य मराठी | {weekday_mr} पंचांग व १२ राशींचे भविष्य | Bhagya Chakra",
-  "thumbnail_hook": "थंबनेलसाठी ४-६ शब्दांची लक्षवेधक ओळ (उदा. आज या ३ राशींना धनलाभ)",
   "festival_badge": "सण/एकादशी/संकष्टी असल्यास छोटे नाव, अन्यथा रिकामा ठेवा",
   "description": "YouTube साठी सविस्तर SEO-friendly मराठी वर्णन (सुमारे २०० शब्द + हॅशटॅग्स)",
   "tags": ["आजचे राशीभविष्य", "मराठी राशीभविष्य", "Bhagya Chakra", "Daily Horoscope Marathi", "Aajche Rashibhavishya", "{weekday_mr} राशीभविष्य"],
@@ -174,9 +190,9 @@ JSON फॉरमॅट:
     {{
       "id": "intro",
       "rashi_index": 0,
-      "heading": "आजचे राशीभविष्य ({date_str})",
-      "highlights": ["शुभ वार: {weekday_mr}", "विशेष योग व पंचांग", "१२ राशींचे अचूक मार्गदर्शन"],
-      "narration": "निवेदन..."
+      "heading": "{date_str} ({weekday_mr}) विशेष राशीभविष्य",
+      "highlights": ["आजचे विशेष दैवत: {god_name}", "या राशींना आज मोठा धनलाभ", "१२ राशींचे संपूर्ण पंचांग व उपाय"],
+      "narration": "..."
     }}
   ]
 }}
@@ -184,47 +200,59 @@ JSON फॉरमॅट:
 """
     elif mode == "short_morning":
         prompt = f"""
-{date_str} ({weekday_mr}) साठी 'आजच्या ३ सर्वात भाग्यवान राशी' यावर २५ ते ३० सेकंदांचा अतिशय वेगवान मराठी YouTube Short बनवायचा आहे.
-पहिले ३ सेकंद थेट हुकने सुरू करा ("नमस्कार" किंवा लांब तारीख न सांगता थेट विषय!).
-heading आणि highlights मध्ये कोणतेही इमोजी किंवा चिन्हे वापरू नका. खालील ३ parts द्या:
+तुम्ही 'भाग्यचक्र' YouTube चॅनेलसाठी ३० ते ४० सेकंदांचा सकाळचा YouTube Short लिहीत आहात.
+दिनांक: {date_str} | वार: {weekday_mr} | दैवत: {god_name}
+पंचांग संदर्भ: {panchang_facts}
+{strategy_context}
 
+खालील ३ भागांच्या JSON फॉरमॅटमध्येच पूर्ण मराठीत स्क्रिप्ट द्या (heading/highlights मध्ये इमोजी वापरू नका):
+- Part 1 (id: "hook"): ३ सेकंदात लक्ष वेधणारा हुक — आज {weekday_mr} च्या दिवशी कोणत्या ३ राशींना {god_name} च्या कृपेने धनलाभ व यश मिळेल.
+- Part 2 (id: "rashi_top"): त्या ३ भाग्यवान राशींची नावे, आजचा शुभ अंक, शुभ रंग आणि प्रत्येकी १-१ ओळ.
+- Part 3 (id: "cta"): संपूर्ण १२ राशींचे आजचे भविष्य पाहण्यासाठी खाली दिलेल्या व्हिडिओवर क्लिक करा आणि चॅनेलला सबस्क्राईब करा.
+
+JSON फॉरमॅट:
 {{
-  "title": "{date_str} आजच्या ३ सर्वात भाग्यवान राशी 🔥 | आजचे राशीभविष्य #shorts #rashibhavishya",
-  "description": "आजच्या दिवसातील ३ भाग्यवान राशी आणि खास उपाय. #shorts #marathishorts #rashibhavishya",
-  "tags": ["shorts", "आजचे राशीभविष्य", "lucky rashi today", "मराठी राशीभविष्य"],
+  "title": "{date_str} आज या ३ राशींचे नशीब चमकणार! | {weekday_mr} राशीभविष्य #shorts #marathi",
+  "description": "आजच्या भाग्यवान राशी आणि पंचांग. संपूर्ण १२ राशींचे भविष्य पाहण्यासाठी संबंधित व्हिडिओ पहा. #shorts #marathi #rashibhavishya #bhagyachakra",
+  "tags": ["shorts", "आजचे राशीभविष्य", "मराठी राशीभविष्य", "Bhagya Chakra"],
   "parts": [
     {{
-      "id": "lucky_1",
+      "id": "hook",
+      "rashi_index": 0,
+      "heading": "आजच्या ३ भाग्यवान राशी",
+      "highlights": ["{date_str} | {weekday_mr}", "विशेष कृपा: {god_name}"],
+      "narration": "आज {weekday_mr} च्या दिवशी या तीन राशींचे नशीब चमकणार आहे."
+    }},
+    {{
+      "id": "rashi_top",
       "rashi_index": 1,
-      "heading": "१. पहिली भाग्यवान रास",
-      "highlights": ["आज नशीब चमकणार", "मोठ्या धनलाभाची संधी"],
-      "narration": "आजच्या दिवशी या ३ राशींचे नशीब चमकणार आहे! पहिली रास म्हणजे [रास], आज तुम्हाला अचानक आर्थिक लाभ होईल."
+      "heading": "मेष, सिंह आणि धनु",
+      "highlights": ["अचानक धनलाभाचे योग", "शुभ रंग: पिवळा व केशरी"],
+      "narration": "मेष, सिंह आणि धनु राशींसाठी आजचा दिवस अतिशय शुभ आहे..."
     }},
     {{
-      "id": "lucky_2",
-      "rashi_index": 5,
-      "heading": "२. दुसरी भाग्यवान रास",
-      "highlights": ["कामात मोठे यश", "मान-सन्मान वाढेल"],
-      "narration": "दुसरी रास आहे [रास], नोकरी-व्यवसायात आज तुम्हाला मोठे यश आणि शुभ बातमी मिळेल."
-    }},
-    {{
-      "id": "lucky_3",
-      "rashi_index": 9,
-      "heading": "३. तिसरी रास व उपाय",
-      "highlights": ["अडकलेले काम पूर्ण होईल", "सविस्तर भविष्यासाठी खाली पहा"],
-      "narration": "तिसरी रास आहे [रास], तुमची अडकलेली कामे पूर्ण होतील. संपूर्ण १२ राशींचे भविष्य पाहण्यासाठी खालील व्हिडिओवर क्लिक करा आणि सबस्क्राईब करा!"
+      "id": "cta",
+      "rashi_index": 0,
+      "heading": "संपूर्ण राशीभविष्य पहा",
+      "highlights": ["खालील व्हिडिओवर क्लिक करा", "सबस्क्राईब नक्की करा"],
+      "narration": "तुमच्या राशीचे संपूर्ण भविष्य पाहण्यासाठी खालील लिंकवर क्लिक करा आणि चॅनेलला सबस्क्राईब करा!"
     }}
   ]
 }}
 """
     else:
         prompt = f"""
-{date_str} ({weekday_mr}) साठी {god_name} विशेष उपाय किंवा सण-उत्सव टीप यावर २५ ते ३० सेकंदांचा वेगवान मराठी YouTube Short बनवायचा आहे.
+तुम्ही 'भाग्यचक्र' YouTube चॅनेलसाठी दुपारचा ३० ते ४० सेकंदांचा YouTube Short लिहीत आहात.
+दिनांक: {date_str} | वार: {weekday_mr} | दैवत: {god_name}
 पंचांग संदर्भ: {panchang_facts}
-heading आणि highlights मध्ये इमोजी वापरू नका. खालील ३ parts द्या:
+{strategy_context}
 
+विषय: आजच्या {weekday_mr} चा खास ज्योतिषीय उपाय, शुभ मुहूर्त आणि आज कोणती चूक टाळावी.
+खालील ३ भागांच्या JSON फॉरमॅटमध्येच पूर्ण मराठीत स्क्रिप्ट द्या (heading/highlights मध्ये इमोजी वापरू नका):
+
+JSON फॉरमॅट:
 {{
-  "title": "{weekday_mr} विशेष उपाय आणि {god_name} कृपा ✨ | {date_str} #shorts #jyotish",
+  "title": "{weekday_mr} चा हा खास उपाय नक्की करा! | {date_str} ज्योतिष टिप्स #shorts #marathi",
   "description": "{weekday_mr} विशेष ज्योतिषीय माहिती आणि सकारात्मक उपाय. #shorts #marathi #bhagyachakra",
   "tags": ["shorts", "ज्योतिष उपाय", "मराठी सण उत्सव", "Bhagya Chakra"],
   "parts": [
@@ -277,39 +305,59 @@ def _extract_pcm_from_wav(raw_bytes: bytes) -> bytes:
         offset = 12
         while offset + 8 <= len(raw_bytes):
             chunk_id = raw_bytes[offset:offset + 4]
-            chunk_size = struct.unpack("<I", raw_bytes[offset + 4:offset + 8])[0]
+            chunk_size = int.from_bytes(raw_bytes[offset + 4:offset + 8], "little")
             if chunk_id == b"data":
-                start = offset + 8
-                end = min(start + chunk_size, len(raw_bytes))
-                return raw_bytes[start:end]
+                return raw_bytes[offset + 8:offset + 8 + chunk_size]
             offset += 8 + chunk_size + (chunk_size % 2)
-        return raw_bytes[44:]
     return raw_bytes
 
 
 def _split_text_chunks(text: str, max_len: int = 750) -> list[str]:
-    sentences = [s.strip() for s in text.replace("\n", " ").split("।") if s.strip()]
-    chunks, cur = [], ""
-    for s in sentences:
-        piece = s + "।"
-        if len(cur) + len(piece) <= max_len:
-            cur = f"{cur} {piece}".strip()
+    sentences = re.split(r"(?<=[।.!?\n])\s*", text.strip())
+    chunks, current = [], ""
+    for sent in sentences:
+        if not sent:
+            continue
+        if len(current) + len(sent) + 1 <= max_len:
+            current = f"{current} {sent}".strip()
         else:
-            if cur:
-                chunks.append(cur)
-            cur = piece
-    if cur:
-        chunks.append(cur)
+            if current:
+                chunks.append(current)
+            current = sent
+    if current:
+        chunks.append(current)
     return chunks or [text]
 
 
-async def _edge_tts_save(text: str, voice: str, out_mp3: Path) -> None:
-    communicate = edge_tts.Communicate(text, voice, rate="+4%")
+async def _edge_tts_save(text: str, voice: str, pitch: str, out_mp3: Path) -> None:
+    communicate = edge_tts.Communicate(text, voice, rate="-2%", pitch=pitch)
     await communicate.save(str(out_mp3))
 
 
+def _apply_audio_mastering(raw_audio: Path, out_audio: Path) -> None:
+    subprocess.run(
+        [FFMPEG_EXE, "-y", "-i", str(raw_audio), "-af", AUDIO_MASTER_FILTER, "-b:a", "192k", str(out_audio)],
+        check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+
+
 def generate_segment_audio(text: str, gemini_voice: str, edge_voice: str, out_audio: Path) -> float:
-    """Uses AstroScript Pro's v1beta Gemini TTS (Kore/Charon) with 60s timeout & 4 retries before edge-tts fallback."""
+    """Primary: steady Edge TTS with Echo+Delay+Pitch mastering; Backup: Gemini TTS."""
+    pitch = "-3Hz" if "Aarohi" in edge_voice else "-4Hz"
+    raw_mp3 = out_audio.with_name(f"{out_audio.stem}_raw.mp3")
+
+    for attempt in range(3):
+        try:
+            asyncio.run(_edge_tts_save(text, edge_voice, pitch, raw_mp3))
+            _apply_audio_mastering(raw_mp3, out_audio)
+            raw_mp3.unlink(missing_ok=True)
+            return float(MP3(str(out_audio)).info.length)
+        except Exception as e:
+            print(f"Edge TTS attempt {attempt + 1}/3 failed: {e}")
+            if attempt < 2:
+                time.sleep(5 * (attempt + 1))
+
+    print("Falling back to Gemini TTS backup...")
     api_key = os.environ["GEMINI_API_KEY"]
     tts_client = genai.Client(
         api_key=api_key,
@@ -320,50 +368,32 @@ def generate_segment_audio(text: str, gemini_voice: str, edge_voice: str, out_au
         ),
     )
     chunks = _split_text_chunks(text, 750)
-    retry_waits = [10, 20, 30]
+    pcm_parts = []
+    for chunk in chunks:
+        response = tts_client.models.generate_content(
+            model="gemini-3.8-flash-lite-tts",
+            contents=chunk,
+            config=types.GenerateContentConfig(
+                response_modalities=["AUDIO"],
+                speech_config=types.SpeechConfig(
+                    voice_config=types.VoiceConfig(
+                        prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name=gemini_voice)
+                    )
+                ),
+            ),
+        )
+        inline = response.candidates[0].content.parts[0].inline_data
+        raw = inline.data if isinstance(inline.data, bytes) else base64.b64decode(inline.data)
+        pcm_parts.append(_extract_pcm_from_wav(raw))
 
-    for attempt in range(4):
-        pcm_parts = []
-        try:
-            for c_idx, chunk in enumerate(chunks, 1):
-                response = tts_client.models.generate_content(
-                    model="gemini-3.8-flash-lite-tts",
-                    contents=chunk,
-                    config=types.GenerateContentConfig(
-                        response_modalities=["AUDIO"],
-                        speech_config=types.SpeechConfig(
-                            voice_config=types.VoiceConfig(
-                                prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name=gemini_voice)
-                            )
-                        ),
-                    ),
-                )
-                inline = response.candidates[0].content.parts[0].inline_data
-                raw = inline.data if isinstance(inline.data, bytes) else base64.b64decode(inline.data)
-                pcm_parts.append(_extract_pcm_from_wav(raw))
-
-            if pcm_parts:
-                wav_tmp = out_audio.with_suffix(".wav")
-                with wave.open(str(wav_tmp), "wb") as wf:
-                    wf.setnchannels(1)
-                    wf.setsampwidth(2)
-                    wf.setframerate(24000)
-                    wf.writeframes(b"".join(pcm_parts))
-                subprocess.run(
-                    [FFMPEG_EXE, "-y", "-i", str(wav_tmp), "-b:a", "192k", str(out_audio)],
-                    check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                )
-                wav_tmp.unlink(missing_ok=True)
-                return float(MP3(str(out_audio)).info.length)
-        except Exception as e:
-            print(f"Gemini TTS attempt {attempt + 1}/4 failed: {e}")
-            if attempt < len(retry_waits):
-                wait_sec = retry_waits[attempt]
-                print(f"Waiting {wait_sec}s before retrying Gemini TTS...")
-                time.sleep(wait_sec)
-
-    print("All 4 Gemini TTS attempts failed; falling back to edge-tts as last resort.")
-    asyncio.run(_edge_tts_save(text, edge_voice, out_audio))
+    wav_tmp = out_audio.with_suffix(".wav")
+    with wave.open(str(wav_tmp), "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(24000)
+        wf.writeframes(b"".join(pcm_parts))
+    _apply_audio_mastering(wav_tmp, out_audio)
+    wav_tmp.unlink(missing_ok=True)
     return float(MP3(str(out_audio)).info.length)
 
 
@@ -384,115 +414,131 @@ def wrap_text(draw: ImageDraw.ImageDraw, text: str, font, max_width: int) -> lis
     return lines
 
 
-def render_highlight_overlay(
+def render_staggered_card_layers(
     heading: str,
     highlights: list[str],
-    out_png: Path,
+    layer_prefix: Path,
     is_vertical: bool,
     font_path: str,
-    cta_text: str = "",
-) -> None:
-    """Renders transparent PNG card positioned cleanly above YouTube's bottom overlays."""
+) -> list[Path]:
+    """Renders separate transparent PNG layers: [bg, title, line_0, line_1, ...] for staggered animation."""
     width, height = (1080, 1920) if is_vertical else (1920, 1080)
-    img = Image.new("RGBA", (width, height), (0, 0, 0, 0))
-    draw = ImageDraw.Draw(img)
-
     if is_vertical:
-        # Leave bottom 560px clear for YouTube Shorts title/handle/buttons!
         x1, y1, x2, y2 = 50, 930, 930, 1340
         title_size, body_size = 50, 38
     else:
-        # Leave bottom 150px clear above YouTube Progress Bar!
-        x1, y1, x2, y2 = 60, 595, 1270, 925
+        x1, y1, x2, y2 = 60, 585, 1270, 920
         title_size, body_size = 44, 34
-
-    draw.rounded_rectangle([x1, y1, x2, y2], radius=28, fill=(10, 14, 35, 215), outline=(235, 185, 65, 245), width=4)
 
     font_title = ImageFont.truetype(font_path, title_size) if font_path else ImageFont.load_default()
     font_body = ImageFont.truetype(font_path, body_size) if font_path else ImageFont.load_default()
 
+    # Layer 0: Card Frame
+    bg_img = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    bg_draw = ImageDraw.Draw(bg_img)
+    bg_draw.rounded_rectangle([x1, y1, x2, y2], radius=28, fill=(10, 14, 35, 215), outline=(235, 185, 65, 245), width=4)
+    bg_path = Path(f"{layer_prefix}_bg.png")
+    bg_img.save(str(bg_path), "PNG")
+
+    # Layer 1: Card Title + Divider
+    title_img = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    t_draw = ImageDraw.Draw(title_img)
     clean_heading = clean_marathi_text(heading)
     cy = y1 + 22
-    for line in wrap_text(draw, clean_heading, font_title, (x2 - x1) - 60):
-        draw.text((x1 + 32, cy), line, fill=(255, 222, 110, 255), font=font_title)
+    for line in wrap_text(t_draw, clean_heading, font_title, (x2 - x1) - 60):
+        t_draw.text((x1 + 32, cy), line, fill=(255, 222, 110, 255), font=font_title)
         cy += title_size + 10
-
-    draw.line([(x1 + 32, cy + 4), (x2 - 32, cy + 4)], fill=(235, 185, 65, 200), width=3)
+    t_draw.line([(x1 + 32, cy + 4), (x2 - 32, cy + 4)], fill=(235, 185, 65, 200), width=3)
     cy += 20
+    title_path = Path(f"{layer_prefix}_title.png")
+    title_img.save(str(title_path), "PNG")
 
+    layers = [bg_path, title_path]
+
+    # Layers 2+: Line-by-line highlights
     for idx, h in enumerate(highlights[:3], start=1):
         clean_h = clean_marathi_text(h).lstrip(".- ").strip()
-        for li, line in enumerate(wrap_text(draw, f"{idx}. {clean_h}", font_body, (x2 - x1) - 70)):
+        if not clean_h:
+            continue
+        line_img = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+        l_draw = ImageDraw.Draw(line_img)
+        for li, line in enumerate(wrap_text(l_draw, f"{idx}. {clean_h}", font_body, (x2 - x1) - 70)):
             px = x1 + 34 if li == 0 else x1 + 66
-            draw.text((px, cy), line, fill=(245, 248, 255, 255), font=font_body)
+            l_draw.text((px, cy), line, fill=(245, 248, 255, 255), font=font_body)
             cy += body_size + 10
         cy += 6
+        l_path = Path(f"{layer_prefix}_line_{idx}.png")
+        line_img.save(str(l_path), "PNG")
+        layers.append(l_path)
 
-    if cta_text:
-        clean_cta = clean_marathi_text(cta_text)
-        f_cta = ImageFont.truetype(font_path, 30 if not is_vertical else 32) if font_path else ImageFont.load_default()
-        if is_vertical:
-            draw.rounded_rectangle([80, 1365, 900, 1440], radius=20, fill=(200, 30, 30, 235), outline=(255, 215, 60, 255), width=3)
-            draw.text((115, 1383), clean_cta, fill=(255, 245, 210, 255), font=f_cta)
-        else:
-            draw.rounded_rectangle([60, 945, 1270, 1010], radius=18, fill=(200, 30, 30, 235), outline=(255, 215, 60, 255), width=3)
-            draw.text((95, 960), clean_cta, fill=(255, 245, 210, 255), font=f_cta)
-
-    img.save(str(out_png), "PNG")
+    return layers
 
 
 def render_marathi_thumbnail(
     date_str: str,
+    weekday_idx: int,
     weekday_mr: str,
     deity_png: Path,
     chakra_png: Path,
     out_png: Path,
     font_path: str,
-    hook_line: str = "",
     festival_badge: str = "",
 ) -> None:
     width, height = 1280, 720
-    img = Image.new("RGBA", (width, height), (8, 12, 34, 255))
+    tpl_file = ASSETS_DIR / "thumbnail_templates" / WEEKDAY_TEMPLATE_FILES.get(weekday_idx, "MONDAY.jpeg")
 
+    if tpl_file.exists():
+        img = Image.open(tpl_file).convert("RGBA").resize((width, height), Image.Resampling.LANCZOS)
+        if chakra_png.exists():
+            chk = Image.open(chakra_png).convert("RGBA").resize((430, 430), Image.Resampling.LANCZOS)
+            img.alpha_composite(chk, (45, 22))
+        if deity_png.exists():
+            deity = Image.open(deity_png).convert("RGBA")
+            deity.thumbnail((300, 340), Image.Resampling.LANCZOS)
+            img.alpha_composite(deity, (260 - deity.width // 2, 160))
+
+        draw = ImageDraw.Draw(img)
+        parts = date_str.split()
+        # Only Date + Month (NO Year)
+        short_date = f"{parts[0]} {parts[1]}" if len(parts) >= 2 else date_str
+        f_date = ImageFont.truetype(font_path, 118) if font_path else ImageFont.load_default()
+        tw = draw.textlength(short_date, font=f_date)
+        rcx = 910
+        draw.text(
+            (rcx - tw / 2, 55),
+            short_date,
+            fill=(230, 15, 15, 255),
+            stroke_width=8,
+            stroke_fill=(255, 255, 255, 255),
+            font=f_date,
+        )
+        clean_fest = clean_marathi_text(festival_badge)
+        if clean_fest:
+            f_fest = ImageFont.truetype(font_path, 32) if font_path else ImageFont.load_default()
+            draw.rounded_rectangle([940, 195, 1245, 245], radius=12, fill=(255, 210, 40, 245))
+            draw.text((955, 204), clean_fest[:18], fill=(20, 10, 10, 255), font=f_fest)
+        img.convert("RGB").save(str(out_png), "PNG", quality=95)
+        return
+
+    # Fallback if template is absent
+    img = Image.new("RGBA", (width, height), (0, 0, 0, 255))
     if chakra_png.exists():
-        chk = Image.open(chakra_png).convert("RGBA").resize((460, 460))
-        img.alpha_composite(chk, (-30, 60))
+        chk = Image.open(chakra_png).convert("RGBA").resize((430, 430), Image.Resampling.LANCZOS)
+        img.alpha_composite(chk, (45, 22))
     if deity_png.exists():
         deity = Image.open(deity_png).convert("RGBA")
-        ratio = 520 / deity.height
-        deity = deity.resize((int(deity.width * ratio), 520))
-        img.alpha_composite(deity, (20, 120))
-
+        deity.thumbnail((300, 340), Image.Resampling.LANCZOS)
+        img.alpha_composite(deity, (260 - deity.width // 2, 160))
     draw = ImageDraw.Draw(img)
     parts = date_str.split()
-    day_num = parts[0] if len(parts) > 0 else ""
-    month_str = parts[1] if len(parts) > 1 else ""
-
-    f_huge = ImageFont.truetype(font_path, 150) if font_path else ImageFont.load_default()
-    f_med = ImageFont.truetype(font_path, 90) if font_path else ImageFont.load_default()
-    f_day = ImageFont.truetype(font_path, 105) if font_path else ImageFont.load_default()
-    f_ban = ImageFont.truetype(font_path, 96) if font_path else ImageFont.load_default()
-    f_hook = ImageFont.truetype(font_path, 42) if font_path else ImageFont.load_default()
-
-    # Catchy 1-line yellow hook strip at the top right
-    clean_hook = clean_marathi_text(hook_line) or "आज या ३ राशींना मोठा धनलाभ!"
-    draw.rounded_rectangle([430, 22, 1245, 92], radius=16, fill=(255, 210, 40, 255))
-    draw.text((455, 32), clean_hook[:38], fill=(20, 10, 10, 255), font=f_hook)
-
-    draw.text((460, 105), day_num, fill=(255, 70, 70, 255), stroke_width=6, stroke_fill=(255, 255, 255, 255), font=f_huge)
-    draw.text((685, 140), month_str, fill=(255, 255, 255, 255), stroke_width=4, stroke_fill=(255, 60, 60, 255), font=f_med)
-    draw.text((485, 305), weekday_mr, fill=(90, 255, 110, 255), stroke_width=5, stroke_fill=(255, 255, 255, 255), font=f_day)
-
-    clean_fest = clean_marathi_text(festival_badge)
-    if clean_fest:
-        f_fest = ImageFont.truetype(font_path, 34) if font_path else ImageFont.load_default()
-        draw.rounded_rectangle([910, 325, 1245, 385], radius=14, fill=(30, 130, 220, 240))
-        draw.text((928, 336), clean_fest[:18], fill=(255, 255, 255, 255), font=f_fest)
-
-    draw.rounded_rectangle([380, 505, 1245, 675], radius=24, fill=(180, 20, 20, 235), outline=(255, 215, 60, 255), width=5)
-    draw.text((435, 522), "आजचे राशीभविष्य", fill=(255, 230, 80, 255), stroke_width=4, stroke_fill=(40, 0, 0, 255), font=f_ban)
-
-    img.convert("RGB").save(str(out_png))
+    short_date = f"{parts[0]} {parts[1]}" if len(parts) >= 2 else date_str
+    f_date = ImageFont.truetype(font_path, 112) if font_path else ImageFont.load_default()
+    f_day = ImageFont.truetype(font_path, 108) if font_path else ImageFont.load_default()
+    f_ban = ImageFont.truetype(font_path, 128) if font_path else ImageFont.load_default()
+    draw.text((620, 45), short_date, fill=(230, 15, 15, 255), stroke_width=7, stroke_fill=(255, 255, 255, 255), font=f_date)
+    draw.text((680, 280), weekday_mr, fill=(0, 225, 35, 255), stroke_width=6, stroke_fill=(255, 255, 255, 255), font=f_day)
+    draw.text((130, 530), "आजचे राशी-भविष्य", fill=(220, 10, 10, 255), stroke_width=8, stroke_fill=(255, 255, 255, 255), font=f_ban)
+    img.convert("RGB").save(str(out_png), "PNG", quality=95)
 
 
 def prepare_smooth_background(raw_bg: Path, smooth_bg: Path, is_vertical: bool) -> None:
@@ -517,69 +563,96 @@ def build_segment_video(
     deity_png: Path,
     chakra_png: Path,
     zodiac_png: Path | None,
-    card_png: Path,
+    card_layers: list[Path],
     audio_path: Path,
     duration: float,
     out_mp4: Path,
     is_vertical: bool,
+    show_cta_pill: bool = False,
 ) -> None:
     inputs = [
         "-stream_loop", "-1", "-i", str(smooth_bg),
         "-loop", "1", "-i", str(chakra_png),
         "-loop", "1", "-i", str(deity_png),
-        "-loop", "1", "-i", str(card_png),
     ]
-
-    card_fade_out = max(0.8, duration - 0.8)
+    next_idx = 3
 
     if is_vertical:
-        # Shorts: Deity+Chakra cleanly on top, Zodiac cleanly in middle, Card cleanly above YT title zone
         fc = (
             "[1:v]scale=520:520,rotate=2*PI*t/22:c=none:ow=520:oh=520[chk];"
             "[0:v][chk]overlay=(W-w)/2:20[bg1];"
             "[2:v]scale=-1:410[deity];"
             "[bg1][deity]overlay=(W-w)/2:65[bg2];"
         )
-        if zodiac_png and zodiac_png.exists():
-            inputs.extend(["-loop", "1", "-i", str(zodiac_png)])
-            fade_out_start = max(1.2, duration - 1.2)
-            fc += (
-                f"[4:v]scale=w='trunc(420*min(0.85+0.075*t,1.0)/2)*2':h=-1:eval=frame,format=rgba,"
-                f"fade=t=in:st=0:d=1.2:alpha=1,fade=t=out:st={fade_out_start:.2f}:d=1.2:alpha=1[zod];"
-                f"[bg2][zod]overlay=(W-w)/2:500+(410-h)/2[bg3];"
-            )
-            last_v = "bg3"
-        else:
-            last_v = "bg2"
-        fc += (
-            f"[3:v]format=rgba,fade=t=in:st=0:d=0.6:alpha=1,fade=t=out:st={card_fade_out:.2f}:d=0.6:alpha=1[crd];"
-            f"[{last_v}][crd]overlay=0:0[vout]"
-        )
     else:
-        # Long: Larger Zodiac on left (slow 2s zoom-in + slow 1.2s fade-out), Deity+Chakra on right, Card higher up
         fc = (
             "[1:v]scale=760:760,rotate=2*PI*t/22:c=none:ow=760:oh=760[chk];"
             "[0:v][chk]overlay=W-w+40:30[bg1];"
             "[2:v]scale=-1:820[deity];"
             "[bg1][deity]overlay=W-w-40:H-h[bg2];"
         )
-        if zodiac_png and zodiac_png.exists():
-            inputs.extend(["-loop", "1", "-i", str(zodiac_png)])
-            fade_out_start = max(1.2, duration - 1.2)
-            fc += (
-                f"[4:v]scale=w='trunc(440*min(0.82+0.09*t,1.0)/2)*2':h=-1:eval=frame,format=rgba,"
-                f"fade=t=in:st=0:d=1.4:alpha=1,fade=t=out:st={fade_out_start:.2f}:d=1.2:alpha=1[zod];"
-                f"[bg2][zod]overlay=340-w/2:300-h/2[bg3];"
-            )
-            last_v = "bg3"
-        else:
-            last_v = "bg2"
-        fc += (
-            f"[3:v]format=rgba,fade=t=in:st=0:d=0.8:alpha=1,fade=t=out:st={card_fade_out:.2f}:d=0.8:alpha=1[crd];"
-            f"[{last_v}][crd]overlay=0:0[vout]"
-        )
+    last_v = "bg2"
 
-    audio_idx = 5 if (zodiac_png and zodiac_png.exists()) else 4
+    # 1. Zodiac Icon enters FIRST (0.0s)
+    if zodiac_png and zodiac_png.exists():
+        z_idx = next_idx
+        next_idx += 1
+        inputs.extend(["-loop", "1", "-i", str(zodiac_png)])
+        fade_out_z = max(1.0, duration - 1.0)
+        if is_vertical:
+            fc += (
+                f"[{z_idx}:v]scale=w='trunc(420*min(0.85+0.075*t,1.0)/2)*2':h=-1:eval=frame,format=rgba,"
+                f"fade=t=in:st=0:d=0.9:alpha=1,fade=t=out:st={fade_out_z:.2f}:d=0.9:alpha=1[zod];"
+                f"[{last_v}][zod]overlay=(W-w)/2:500+(410-h)/2[bgz];"
+            )
+        else:
+            fc += (
+                f"[{z_idx}:v]scale=w='trunc(440*min(0.82+0.09*t,1.0)/2)*2':h=-1:eval=frame,format=rgba,"
+                f"fade=t=in:st=0:d=0.8:alpha=1,fade=t=out:st={fade_out_z:.2f}:d=0.9:alpha=1[zod];"
+                f"[{last_v}][zod]overlay=340-w/2:295-h/2[bgz];"
+            )
+        last_v = "bgz"
+
+    # 2. Staggered Card Layers: bg (0.7s) -> title (1.2s) -> lines (1.8s, 3.1s, 4.4s)
+    card_fade_out = max(0.8, duration - 0.8)
+    layer_starts = [0.7, 1.2, 1.8, 3.1, 4.4]
+    for l_i, l_path in enumerate(card_layers):
+        in_idx = next_idx
+        next_idx += 1
+        inputs.extend(["-loop", "1", "-i", str(l_path)])
+        st = min(layer_starts[min(l_i, len(layer_starts) - 1)], max(0.2, duration - 1.5))
+        fade_d = 0.40
+        out_label = f"bgl{l_i}"
+        fc += (
+            f"[{in_idx}:v]format=rgba,"
+            f"fade=t=in:st={st:.2f}:d={fade_d:.2f}:alpha=1,"
+            f"fade=t=out:st={card_fade_out:.2f}:d=0.6:alpha=1[cl{l_i}];"
+            f"[{last_v}][cl{l_i}]overlay=0:0:enable='gte(t,{st:.2f})'[{out_label}];"
+        )
+        last_v = out_label
+
+    # 3. Optional Animated CTA Pill GIF (Mid-Video CTA & Extro)
+    if show_cta_pill and CTA_PILL_GIF.exists():
+        c_idx = next_idx
+        next_idx += 1
+        inputs.extend(["-ignore_loop", "0", "-i", str(CTA_PILL_GIF)])
+        cta_st = min(2.0, max(0.4, duration * 0.2))
+        if is_vertical:
+            fc += (
+                f"[{c_idx}:v]scale=720:-1,format=rgba,"
+                f"fade=t=in:st={cta_st:.2f}:d=0.4:alpha=1,fade=t=out:st={card_fade_out:.2f}:d=0.5:alpha=1[cta];"
+                f"[{last_v}][cta]overlay=(W-w)/2:1365:enable='gte(t,{cta_st:.2f})'[vout]"
+            )
+        else:
+            fc += (
+                f"[{c_idx}:v]scale=660:-1,format=rgba,"
+                f"fade=t=in:st={cta_st:.2f}:d=0.4:alpha=1,fade=t=out:st={card_fade_out:.2f}:d=0.5:alpha=1[cta];"
+                f"[{last_v}][cta]overlay=(W-w)/2:H-h-48:enable='gte(t,{cta_st:.2f})'[vout]"
+            )
+    else:
+        fc += f"[{last_v}]null[vout]"
+
+    audio_idx = next_idx
     cmd = [
         FFMPEG_EXE, "-y",
         *inputs,
@@ -587,7 +660,7 @@ def build_segment_video(
         "-filter_complex", fc,
         "-map", "[vout]",
         "-map", f"{audio_idx}:a",
-        "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-r", "24",
+        "-c:v", "libx264", "-preset", "ultrafast", "-crf", "23", "-threads", "2", "-r", "24",
         "-c:a", "aac", "-b:a", "192k", "-pix_fmt", "yuv420p",
         "-t", f"{duration:.2f}",
         str(out_mp4),
@@ -650,36 +723,32 @@ def upload_to_youtube(
         client_secret=os.environ["YOUTUBE_CLIENT_SECRET"],
         scopes=["https://www.googleapis.com/auth/youtube.upload"],
     )
-    youtube = build("youtube", "v3", credentials=creds)
+    yt = build("youtube", "v3", credentials=creds)
 
-    status_obj = {"selfDeclaredMadeForKids": False}
+    status_body = {"privacyStatus": "private" if publish_at_utc else "public", "selfDeclaredMadeForKids": False}
     if publish_at_utc:
-        status_obj["privacyStatus"] = "private"
-        status_obj["publishAt"] = publish_at_utc
-    else:
-        status_obj["privacyStatus"] = "public"
+        status_body["publishAt"] = publish_at_utc
 
     body = {
         "snippet": {
-            "title": title[:100],
+            "title": title[:95],
             "description": description,
             "tags": tags[:15],
             "categoryId": "22",
             "defaultLanguage": "mr",
         },
-        "status": status_obj,
+        "status": status_body,
     }
 
-    media = MediaFileUpload(str(video_path), chunksize=-1, resumable=True)
-    request = youtube.videos().insert(part="snippet,status", body=body, media_body=media)
-    response = request.execute()
-    video_id = response["id"]
+    media = MediaFileUpload(str(video_path), chunksize=4 * 1024 * 1024, resumable=True)
+    req = yt.videos().insert(part="snippet,status", body=body, media_body=media)
+    resp = None
+    while resp is None:
+        _, resp = req.next_chunk()
 
+    video_id = resp["id"]
     if thumb_path and thumb_path.exists():
-        youtube.thumbnails().set(
-            videoId=video_id, media_body=MediaFileUpload(str(thumb_path))
-        ).execute()
-
+        yt.thumbnails().set(videoId=video_id, media_body=MediaFileUpload(str(thumb_path))).execute()
     return video_id
 
 
@@ -707,7 +776,7 @@ def main():
     music_files = sorted((ASSETS_DIR / "music").glob("*.mp3"))
     music_mp3 = music_files[target_date.day % len(music_files)] if music_files else None
 
-    print(f"Generating {args.mode} for {date_str} ({weekday_mr}) | Deity: {deity_filename} | Voice: {gemini_voice}")
+    print(f"Generating {args.mode} for {date_str} ({weekday_mr}) | Deity: {deity_filename} | Voice: {edge_voice}")
     data = generate_content_with_gemini(args.mode, date_str, weekday_mr, god_name, args.target_chars)
 
     work_dir = Path("build_tmp")
@@ -721,29 +790,26 @@ def main():
     for idx, part in enumerate(parts):
         print(f"Part {idx + 1}/{total_parts}: generating audio ({part.get('id', idx)})...")
         mp3_path = work_dir / f"seg_{idx:02d}.mp3"
-        card_png = work_dir / f"card_{idx:02d}.png"
         seg_mp4 = work_dir / f"seg_{idx:02d}.mp4"
 
         duration = generate_segment_audio(part["narration"], gemini_voice, edge_voice, mp3_path)
-        print(f"Part {idx + 1}/{total_parts}: audio ready ({duration:.1f}s), rendering video...")
+        print(f"Part {idx + 1}/{total_parts}: audio ready ({duration:.1f}s), rendering staggered video...")
 
-        cta_text = ""
-        if is_vertical and idx == len(parts) - 1:
-            cta_text = "संपूर्ण १२ राशींसाठी खालील व्हिडिओ पहा"
-        elif not is_vertical and idx == 7:
-            cta_text = "तुमची रास कोणती? कमेंटमध्ये नक्की सांगा आणि लाईक करा!"
-        elif not is_vertical and idx == len(parts) - 1:
-            cta_text = f"लाईक, शेअर आणि सबस्क्राईब करा | {god_name}"
-
-        render_highlight_overlay(
-            part["heading"], part.get("highlights", []), card_png, is_vertical, font_path, cta_text=cta_text
+        card_layers = render_staggered_card_layers(
+            part["heading"],
+            part.get("highlights", []),
+            work_dir / f"card_{idx:02d}",
+            is_vertical,
+            font_path,
         )
 
         rashi_idx = int(part.get("rashi_index", 0))
         zodiac_png = (ASSETS_DIR / "zodiac" / ZODIAC_FILES[rashi_idx - 1]) if 1 <= rashi_idx <= 12 else None
+        show_cta_pill = (is_vertical and idx == total_parts - 1) or (not is_vertical and idx in (7, total_parts - 1))
 
         build_segment_video(
-            smooth_bg, deity_png, chakra_png, zodiac_png, card_png, mp3_path, duration, seg_mp4, is_vertical
+            smooth_bg, deity_png, chakra_png, zodiac_png, card_layers,
+            mp3_path, duration, seg_mp4, is_vertical, show_cta_pill=show_cta_pill,
         )
         segment_videos.append(seg_mp4)
 
@@ -755,12 +821,12 @@ def main():
         thumb_path = work_dir / "thumbnail.png"
         render_marathi_thumbnail(
             date_str,
+            weekday_idx,
             weekday_mr,
             deity_png,
             chakra_png,
             thumb_path,
             font_path,
-            hook_line=data.get("thumbnail_hook", ""),
             festival_badge=data.get("festival_badge", ""),
         )
 
