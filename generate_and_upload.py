@@ -1,4 +1,5 @@
 import argparse
+import sys
 import asyncio
 import base64
 import datetime
@@ -24,6 +25,11 @@ from mutagen.mp3 import MP3
 from PIL import Image, ImageDraw, ImageFont
 
 FFMPEG_EXE = imageio_ffmpeg.get_ffmpeg_exe()
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(line_buffering=True)
+if hasattr(sys.stderr, "reconfigure"):
+    sys.stderr.reconfigure(line_buffering=True)
+
 IST = pytz.timezone("Asia/Kolkata")
 ROOT_DIR = Path(__file__).resolve().parent
 ASSETS_DIR = ROOT_DIR / "assets"
@@ -61,7 +67,7 @@ def clean_marathi_text(text: str) -> str:
     """Strips emojis, zodiac symbols, and unsupported glyphs that render as □ boxes."""
     if not text:
         return ""
-    cleaned = re.sub(r"[\U00010000-\U0010ffff\u2600-\u27bf\u2b50\u200d\ufe0f•□▪▫●○◆◇▶►]+", "", text)
+    cleaned = re.sub(r"[A-Za-z\U00010000-\U0010ffff\u2600-\u27bf\u2b50\u200d\ufe0f•□▪▫●○◆◇▶►]+", "", text)
     cleaned = re.sub(r"\(\s*\)", "", cleaned)
     return re.sub(r"\s+", " ", cleaned).strip()
 
@@ -110,6 +116,7 @@ def load_strategy_notes() -> str:
 
 def fetch_verified_panchang(client: genai.Client, date_str: str, weekday_mr: str) -> str:
     """Uses Gemini Google Search grounding to retrieve accurate Panchang details for India."""
+    print(f"Fetching verified Panchang for {date_str} ({weekday_mr})...")
     query = (
         f"Give exact Hindu Panchang for {date_str} ({weekday_mr}) in Maharashtra/India (IST): "
         f"Marathi Lunar Month, Paksha, Tithi with end time, Nakshatra, Yoga, Sunrise, Sunset, "
@@ -134,7 +141,7 @@ def generate_content_with_gemini(
     mode: str, date_str: str, weekday_mr: str, god_name: str, target_chars: int = 5500
 ) -> dict:
     api_key = os.environ["GEMINI_API_KEY"]
-    client = genai.Client(api_key=api_key)
+    client = genai.Client(api_key=api_key, http_options=types.HttpOptions(timeout=60000))
     panchang_facts = fetch_verified_panchang(client, date_str, weekday_mr)
     strategy_context = load_strategy_notes()
 
@@ -239,7 +246,7 @@ heading आणि highlights मध्ये इमोजी वापरू न
       "id": "cta",
       "rashi_index": 0,
       "heading": "संपूर्ण राशीभविष्य पहा",
-      "highlights": ["खालील व्हिडिओवर क्लिक करा", "चॅनेलला Subscribe करा"],
+      "highlights": ["खालील व्हिडिओवर क्लिक करा", "चॅनेलला सबस्क्राईब करा"],
       "narration": "संपूर्ण १२ राशींचे आजचे भविष्य पाहण्यासाठी खालील लिंकवर क्लिक करा आणि सबस्क्राईब करा!"
     }}
   ]
@@ -302,52 +309,60 @@ async def _edge_tts_save(text: str, voice: str, out_mp3: Path) -> None:
 
 
 def generate_segment_audio(text: str, gemini_voice: str, edge_voice: str, out_audio: Path) -> float:
-    """Uses AstroScript Pro's v1beta Gemini TTS (Kore/Charon), with edge-tts fallback."""
+    """Uses AstroScript Pro's v1beta Gemini TTS (Kore/Charon) with 60s timeout & 4 retries before edge-tts fallback."""
     api_key = os.environ["GEMINI_API_KEY"]
     tts_client = genai.Client(
         api_key=api_key,
         http_options=types.HttpOptions(
             api_version="v1beta",
+            timeout=60000,
             headers={"User-Agent": "aistudio-build"},
         ),
     )
-    pcm_parts = []
+    chunks = _split_text_chunks(text, 750)
+    retry_waits = [10, 20, 30]
 
-    try:
-        chunks = _split_text_chunks(text, 750)
-        for chunk in chunks:
-            response = tts_client.models.generate_content(
-                model="gemini-3.8-flash-lite-tts",
-                contents=chunk,
-                config=types.GenerateContentConfig(
-                    response_modalities=["AUDIO"],
-                    speech_config=types.SpeechConfig(
-                        voice_config=types.VoiceConfig(
-                            prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name=gemini_voice)
-                        )
+    for attempt in range(4):
+        pcm_parts = []
+        try:
+            for c_idx, chunk in enumerate(chunks, 1):
+                response = tts_client.models.generate_content(
+                    model="gemini-3.8-flash-lite-tts",
+                    contents=chunk,
+                    config=types.GenerateContentConfig(
+                        response_modalities=["AUDIO"],
+                        speech_config=types.SpeechConfig(
+                            voice_config=types.VoiceConfig(
+                                prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name=gemini_voice)
+                            )
+                        ),
                     ),
-                ),
-            )
-            inline = response.candidates[0].content.parts[0].inline_data
-            raw = inline.data if isinstance(inline.data, bytes) else base64.b64decode(inline.data)
-            pcm_parts.append(_extract_pcm_from_wav(raw))
+                )
+                inline = response.candidates[0].content.parts[0].inline_data
+                raw = inline.data if isinstance(inline.data, bytes) else base64.b64decode(inline.data)
+                pcm_parts.append(_extract_pcm_from_wav(raw))
 
-        if pcm_parts:
-            wav_tmp = out_audio.with_suffix(".wav")
-            with wave.open(str(wav_tmp), "wb") as wf:
-                wf.setnchannels(1)
-                wf.setsampwidth(2)
-                wf.setframerate(24000)
-                wf.writeframes(b"".join(pcm_parts))
-            subprocess.run(
-                [FFMPEG_EXE, "-y", "-i", str(wav_tmp), "-b:a", "192k", str(out_audio)],
-                check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-            )
-            wav_tmp.unlink(missing_ok=True)
-            return float(MP3(str(out_audio)).info.length)
-    except Exception as e:
-        print(f"Gemini TTS (v1beta) fallback to edge-tts due to: {e}")
+            if pcm_parts:
+                wav_tmp = out_audio.with_suffix(".wav")
+                with wave.open(str(wav_tmp), "wb") as wf:
+                    wf.setnchannels(1)
+                    wf.setsampwidth(2)
+                    wf.setframerate(24000)
+                    wf.writeframes(b"".join(pcm_parts))
+                subprocess.run(
+                    [FFMPEG_EXE, "-y", "-i", str(wav_tmp), "-b:a", "192k", str(out_audio)],
+                    check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                )
+                wav_tmp.unlink(missing_ok=True)
+                return float(MP3(str(out_audio)).info.length)
+        except Exception as e:
+            print(f"Gemini TTS attempt {attempt + 1}/4 failed: {e}")
+            if attempt < len(retry_waits):
+                wait_sec = retry_waits[attempt]
+                print(f"Waiting {wait_sec}s before retrying Gemini TTS...")
+                time.sleep(wait_sec)
 
+    print("All 4 Gemini TTS attempts failed; falling back to edge-tts as last resort.")
     asyncio.run(_edge_tts_save(text, edge_voice, out_audio))
     return float(MP3(str(out_audio)).info.length)
 
@@ -481,17 +496,16 @@ def render_marathi_thumbnail(
 
 
 def prepare_smooth_background(raw_bg: Path, smooth_bg: Path, is_vertical: bool) -> None:
-    """Creates a slowed (1.45x) ping-pong seamless loop of celestial.mp4 so there's zero visible cut."""
+    """Creates a slowed (1.45x) low-RAM smooth fade-in/fade-out loop of celestial.mp4."""
     width, height = (1080, 1920) if is_vertical else (1920, 1080)
-    # Trim first 45s (slowed to ~65s forward + 65s reverse = 130s seamless loop!) to keep pre-render fast
     subprocess.run(
         [
-            FFMPEG_EXE, "-y", "-t", "45", "-i", str(raw_bg),
-            "-filter_complex",
-            f"[0:v]scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height},setsar=1,"
-            f"setpts=1.45*PTS,split[fwd][rev_in];[rev_in]reverse[rev];[fwd][rev]concat=n=2:v=1:a=0[vout]",
-            "-map", "[vout]",
-            "-c:v", "libx264", "-preset", "veryfast", "-crf", "24", "-pix_fmt", "yuv420p", "-r", "24",
+            FFMPEG_EXE, "-y", "-t", "90", "-i", str(raw_bg),
+            "-vf",
+            f"scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height},setsar=1,"
+            f"setpts=1.45*PTS,fade=t=in:st=0:d=2.5,fade=t=out:st=127.5:d=2.5",
+            "-an",
+            "-c:v", "libx264", "-preset", "ultrafast", "-crf", "24", "-pix_fmt", "yuv420p", "-r", "24",
             str(smooth_bg),
         ],
         check=True,
@@ -703,20 +717,23 @@ def main():
 
     segment_videos = []
     parts = data["parts"]
+    total_parts = len(parts)
     for idx, part in enumerate(parts):
+        print(f"Part {idx + 1}/{total_parts}: generating audio ({part.get('id', idx)})...")
         mp3_path = work_dir / f"seg_{idx:02d}.mp3"
         card_png = work_dir / f"card_{idx:02d}.png"
         seg_mp4 = work_dir / f"seg_{idx:02d}.mp4"
 
         duration = generate_segment_audio(part["narration"], gemini_voice, edge_voice, mp3_path)
+        print(f"Part {idx + 1}/{total_parts}: audio ready ({duration:.1f}s), rendering video...")
 
         cta_text = ""
         if is_vertical and idx == len(parts) - 1:
             cta_text = "संपूर्ण १२ राशींसाठी खालील व्हिडिओ पहा"
         elif not is_vertical and idx == 7:
-            cta_text = "तुमची रास कोणती? कमेंटमध्ये नक्की सांगा आणि Like करा!"
+            cta_text = "तुमची रास कोणती? कमेंटमध्ये नक्की सांगा आणि लाईक करा!"
         elif not is_vertical and idx == len(parts) - 1:
-            cta_text = f"Like, Share आणि Subscribe करा | {god_name}"
+            cta_text = f"लाईक, शेअर आणि सबस्क्राईब करा | {god_name}"
 
         render_highlight_overlay(
             part["heading"], part.get("highlights", []), card_png, is_vertical, font_path, cta_text=cta_text

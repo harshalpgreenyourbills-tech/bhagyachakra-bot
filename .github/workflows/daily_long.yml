@@ -1,14 +1,15 @@
-name: Daily Long Rashibhavishya (Build 6 PM, Publish 8:30 PM IST)
+name: Daily Long Rashibhavishya (Build 12:17 PM, Publish 8:30 PM IST)
 
 on:
   schedule:
-    # 12:30 UTC = 6:00 PM IST
-    - cron: '30 12 * * *'
+    # 06:47 UTC = 12:17 PM IST (low-traffic window)
+    - cron: '47 6 * * *'
   workflow_dispatch:
 
 jobs:
   build_and_upload:
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -26,4 +27,4 @@ jobs:
           YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
           YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
           YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
-        run: python generate_and_upload.py --mode long --target-chars 5500 --publish-hour-ist 20 --publish-minute-ist 30
+        run: python -u generate_and_upload.py --mode long --target-chars 5500 --publish-hour-ist 20 --publish-minute-ist 30
