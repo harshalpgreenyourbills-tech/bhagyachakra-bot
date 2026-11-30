@@ -57,11 +57,11 @@ WEEKDAY_TEMPLATE_FILES = {
 
 GOD_NAME_MAPPING = {
     0: ("भगवान शंकर", "monday_shiva.png"),
-    1: ("श्री गणेश आणि हनुमानजी", "tuesday_ganesha.png"),
-    2: ("श्री विठ्ठल आणि गणपती बाप्पा", "wednesday_vitthal.png"),
-    3: ("श्री दत्तगुरु आणि स्वामी समर्थ", "thursday_datta.png"),
+    1: ("श्री हनुमानजी आणि गणेश", "tuesday_hanuman.png"),
+    2: ("श्री कृष्ण आणि विठ्ठल", "wednesday_krishna.png"),
+    3: ("श्री विष्णू आणि दत्तगुरु", "thursday_vishnu.png"),
     4: ("महालक्ष्मी माता", "friday_lakshmi.png"),
-    5: ("शनिदेव आणि मारुतीराया", "saturday_hanuman.png"),
+    5: ("शनिदेव आणि मारुतीराया", "saturday_shani.png"),
     6: ("सूर्यदेव", "sunday_surya.png"),
 }
 
