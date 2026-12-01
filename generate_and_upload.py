@@ -57,12 +57,22 @@ WEEKDAY_TEMPLATE_FILES = {
 
 GOD_NAME_MAPPING = {
     0: ("भगवान शंकर", "monday_shiva.png"),
-    1: ("श्री हनुमानजी आणि गणेश", "tuesday_hanuman.png"),
-    2: ("श्री कृष्ण आणि विठ्ठल", "wednesday_krishna.png"),
-    3: ("श्री विष्णू आणि दत्तगुरु", "thursday_vishnu.png"),
+    1: ("श्री हनुमानजी", "tuesday_hanuman.png"),
+    2: ("श्री कृष्ण", "wednesday_krishna.png"),
+    3: ("श्री विष्णू", "thursday_vishnu.png"),
     4: ("महालक्ष्मी माता", "friday_lakshmi.png"),
-    5: ("शनिदेव आणि मारुतीराया", "saturday_shani.png"),
+    5: ("श्री शनिदेव", "saturday_shani.png"),
     6: ("सूर्यदेव", "sunday_surya.png"),
+}
+
+WEEKDAY_DEVOTION_MAPPING = {
+    0: ("आजचा दिवस सोमवार हा भगवान शंकराला समर्पित असतो", "हर हर महादेव"),
+    1: ("आजचा दिवस मंगळवार हा श्री हनुमानजींना समर्पित असतो", "जय बजरंग बली"),
+    2: ("आजचा दिवस बुधवार हा श्री कृष्णाला समर्पित असतो", "जय श्री कृष्ण"),
+    3: ("आजचा दिवस गुरुवार हा भगवान श्री विष्णूंना समर्पित असतो", "ओम नमो भगवते वासुदेवाय"),
+    4: ("आजचा दिवस शुक्रवार हा महालक्ष्मी मातेला समर्पित असतो", "जय महालक्ष्मी"),
+    5: ("आजचा दिवस शनिवार हा श्री शनिदेवांना समर्पित असतो", "जय शनिदेव"),
+    6: ("आजचा दिवस रविवार हा सूर्यदेवांना समर्पित असतो", "ओम सूर्याय नमः"),
 }
 
 ZODIAC_FILES = [
@@ -155,7 +165,13 @@ def fetch_verified_panchang(client: genai.Client, date_str: str, weekday_mr: str
 
 
 def generate_content_with_gemini(
-    mode: str, date_str: str, weekday_mr: str, god_name: str, target_chars: int = 5500
+    mode: str,
+    date_str: str,
+    weekday_mr: str,
+    god_name: str,
+    target_chars: int = 5500,
+    dedication_line: str = "",
+    deity_chant: str = "",
 ) -> dict:
     api_key = os.environ["GEMINI_API_KEY"]
     client = genai.Client(api_key=api_key, http_options=types.HttpOptions(timeout=60000))
@@ -177,8 +193,8 @@ def generate_content_with_gemini(
 टीप: heading आणि highlights मध्ये कोणतेही इमोजी किंवा विशेष चिन्हे वापरू नका. संपूर्ण मजकूर शुद्ध मराठीत असावा (हिंदी शब्द वापरू नका), आणि वेळ लिहिताना शून्य न लावता लिहा (उदा. "06:56" ऐवजी "६ वाजून ५६ मिनिटे").
 - Part 1 (id: "intro"): थेट २० सेकंदांचा जबरदस्त हुक — {date_str} ({weekday_mr}) चा शुभ योग सांगून आजच्या विशेष कोणत्या २ किंवा ३ राशींना मोठा धनलाभ व यश मिळणार आहे ते सुरुवातीलाच नावाने सांगा, आणि मग मेष ते मीन भविष्य पाहण्याचे आवाहन करा.
 - Part 2 (id: "panchang"): वरील सत्यापित पंचांगानुसार तिथी, नक्षत्र, योग, सूर्योदय-सूर्यास्त, अभिजीत मुहूर्त आणि राहुकाळ.
-- Part 3 ते 14 (id: "rashi_1" ते "rashi_12"): मेष ते मीन १२ राशी (प्रत्येक राशीत करिअर, आर्थिक स्थिती, आरोग्य, प्रेमजीवन आणि १ अचूक उपाय; प्रत्येक राशी सुमारे २५-३२ सेकंदांत आटोपशीर लिहा; आणि ६व्या राशीत म्हणजेच कन्या/सिंह नंतर मध्यावर स्पष्टपणे सांगा: "मित्रांनो व्हिडिओला लाईक करा, कमेंटमध्ये {god_name} लिहा आणि नवीन असाल तर सबस्क्राईब जरूर करा").
-- Part 15 (id: "extro"): व्हिडिओ पूर्ण पाहिल्याबद्दल आभार, दररोज सर्वात आधी आजचे राशीभविष्य पाहण्यासाठी चॅनेलला सबस्क्राईब व मित्रांसोबत शेअर करण्याची विनंती आणि शेवटी "{god_name}" चा जयघोष.
+- Part 3 ते 14 (id: "rashi_1" ते "rashi_12"): मेष ते मीन १२ राशी (प्रत्येक राशीत करिअर, आर्थिक स्थिती, आरोग्य, प्रेमजीवन आणि १ अचूक उपाय; प्रत्येक राशी सुमारे २५-३२ सेकंदांत आटोपशीर लिहा; आणि ६व्या राशीत म्हणजेच कन्या/सिंह नंतर मध्यावर स्पष्टपणे सांगा: "मित्रांनो व्हिडिओला लाईक करा, {dedication_line}, तर कमेंटमध्ये लिहा {deity_chant} आणि नवीन असाल तर सबस्क्राईब जरूर करा").
+- Part 15 (id: "extro"): व्हिडिओ पूर्ण पाहिल्याबद्दल आभार, दररोज सर्वात आधी आजचे राशीभविष्य पाहण्यासाठी चॅनेलला सबस्क्राईब व मित्रांसोबत शेअर करण्याची विनंती आणि शेवटी "{deity_chant}" चा जयघोष.
 
 JSON फॉरमॅट:
 {{
@@ -191,7 +207,7 @@ JSON फॉरमॅट:
       "id": "intro",
       "rashi_index": 0,
       "heading": "{date_str} ({weekday_mr}) विशेष राशीभविष्य",
-      "highlights": ["आजचे विशेष दैवत: {god_name}", "या राशींना आज मोठा धनलाभ", "१२ राशींचे संपूर्ण पंचांग व उपाय"],
+      "highlights": ["{dedication_line}", "या राशींना आज मोठा धनलाभ", "१२ राशींचे संपूर्ण पंचांग व उपाय"],
       "narration": "..."
     }}
   ]
@@ -794,6 +810,7 @@ def main():
     weekday_idx = target_date.weekday()
     weekday_mr = MARATHI_DAYS[weekday_idx]
     god_name, deity_filename = GOD_NAME_MAPPING[weekday_idx]
+    dedication_line, deity_chant = WEEKDAY_DEVOTION_MAPPING[weekday_idx]
     gemini_voice, edge_voice = pick_voice(args.mode, target_date)
     is_vertical = args.mode != "long"
     font_path = find_devanagari_font()
@@ -805,7 +822,12 @@ def main():
     music_mp3 = music_files[target_date.day % len(music_files)] if music_files else None
 
     print(f"Generating {args.mode} for {date_str} ({weekday_mr}) | Deity: {deity_filename} | Voice: {edge_voice}")
-    data = generate_content_with_gemini(args.mode, date_str, weekday_mr, god_name, args.target_chars)
+    send_telegram_alert(
+        f"🚀 भाग्यचक्र ({args.mode}) जॉब सुरू झाला आहे!\n"
+        f"📅 {date_str} ({weekday_mr})\n"
+        f"⏳ व्हिडिओ तयार होत आहे..."
+    )
+    data = generate_content_with_gemini(args.mode, date_str, weekday_mr, god_name, args.target_chars, dedication_line=dedication_line, deity_chant=deity_chant)
 
     work_dir = Path("build_tmp")
     work_dir.mkdir(exist_ok=True)
