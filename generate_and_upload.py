@@ -760,6 +760,26 @@ def upload_to_youtube(
     return video_id
 
 
+
+def send_telegram_alert(message: str) -> None:
+    """Sends a status or error notification to Telegram if secrets are configured."""
+    token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+    chat_id = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
+    if not token or not chat_id:
+        return
+    try:
+        import urllib.request
+        import urllib.parse
+        url = f"https://api.telegram.org/bot{token}/sendMessage"
+        payload = urllib.parse.urlencode({"chat_id": chat_id, "text": message}).encode("utf-8")
+        req = urllib.request.Request(url, data=payload, method="POST")
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            resp.read()
+        print("Telegram alert sent.")
+    except Exception as exc:
+        print(f"Telegram alert skipped/failed: {exc}")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--mode", choices=["long", "short_morning", "short_afternoon"], required=True)
@@ -846,8 +866,21 @@ def main():
     video_id = upload_to_youtube(
         final_mp4, thumb_path, data["title"], data["description"], data.get("tags", []), publish_at_utc
     )
-    print(f"Uploaded successfully! Scheduled={publish_at_utc} | https://www.youtube.com/watch?v={video_id}")
+    yt_url = f"https://www.youtube.com/watch?v={video_id}"
+    sched_text = f"{args.publish_hour_ist}:{args.publish_minute_ist:02d} IST" if publish_at_utc else "लगेच (Public)"
+    print(f"Uploaded successfully! Scheduled={publish_at_utc} | {yt_url}")
+    send_telegram_alert(
+        f"✅ भाग्यचक्र ({args.mode}) व्हिडिओ अपलोड झाला!\n"
+        f"📅 {date_str} ({weekday_mr})\n"
+        f"🎬 {data['title']}\n"
+        f"🕒 पब्लिश वेळ: {sched_text}\n"
+        f"🔗 {yt_url}"
+    )
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Exception as exc:
+        send_telegram_alert(f"❌ भाग्यचक्र व्हिडिओ रन फेल झाली!\n⚠️ कारण: {str(exc)[:350]}")
+        raise

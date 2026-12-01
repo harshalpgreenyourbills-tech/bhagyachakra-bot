@@ -1,9 +1,6 @@
 name: Daily Long Rashibhavishya (Build 12:17 PM, Publish 8:30 PM IST)
 
 on:
-  schedule:
-    # 06:47 UTC = 12:17 PM IST (low-traffic window)
-    - cron: '47 6 * * *'
   workflow_dispatch:
 
 jobs:
@@ -27,4 +24,15 @@ jobs:
           YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
           YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
           YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: python -u generate_and_upload.py --mode long --target-chars 5500 --publish-hour-ist 20 --publish-minute-ist 30
+      - name: Notify Telegram on Failure or Cancel
+        if: failure() || cancelled()
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          if [ -n "$TELEGRAM_BOT_TOKEN" ] && [ -n "$TELEGRAM_CHAT_ID" ]; then
+            curl -s -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage"               -d chat_id="${TELEGRAM_CHAT_ID}"               --data-urlencode "text=❌ भाग्यचक्र (Long) GitHub Workflow फेल किंवा रद्द झाला. कृपया Actions Logs तपासा."
+          fi
