@@ -592,23 +592,32 @@ def build_segment_video(
         )
     last_v = "bg2"
 
-    # 1. Zodiac Icon enters FIRST (0.0s) with clear Zoom-In (0.30 -> 1.0) and smooth Fade-Out
+    # 1. Zodiac Icon enters FIRST (0.0s) with true Zoom-In (0.25 -> 1.0 over 1.1s), large final size, & Fade-Out (0.8s)
     if zodiac_png and zodiac_png.exists():
+        trimmed_zodiac = out_mp4.with_suffix(".zodiac.png")
+        with Image.open(zodiac_png) as zim:
+            zim = zim.convert("RGBA")
+            zbbox = zim.getbbox()
+            if zbbox:
+                zim = zim.crop(zbbox)
+            zim.save(str(trimmed_zodiac), "PNG")
         z_idx = next_idx
         next_idx += 1
-        inputs.extend(["-loop", "1", "-i", str(zodiac_png)])
+        inputs.extend(["-loop", "1", "-i", str(trimmed_zodiac)])
         fade_out_z = max(0.9, duration - 0.9)
         if is_vertical:
             fc += (
-                f"[{z_idx}:v]scale=w='trunc(420*min(0.30+0.82*t,1.0)/2)*2':h=-1:eval=frame,format=rgba,"
+                f"[{z_idx}:v]scale=w=-2:h='trunc(440*min(0.25+0.75*(t/1.1),1.0)/2)*2':eval=frame,"
+                f"pad=620:460:(ow-iw)/2:(oh-ih)/2:color=0x00000000:eval=frame,format=rgba,"
                 f"fade=t=in:st=0:d=0.45:alpha=1,fade=t=out:st={fade_out_z:.2f}:d=0.8:alpha=1[zod];"
-                f"[{last_v}][zod]overlay=(W-w)/2:500+(410-h)/2[bgz];"
+                f"[{last_v}][zod]overlay=(W-w)/2:475+(450-h)/2[bgz];"
             )
         else:
             fc += (
-                f"[{z_idx}:v]scale=w='trunc(440*min(0.30+0.82*t,1.0)/2)*2':h=-1:eval=frame,format=rgba,"
+                f"[{z_idx}:v]scale=w=-2:h='trunc(540*min(0.25+0.75*(t/1.1),1.0)/2)*2':eval=frame,"
+                f"pad=720:560:(ow-iw)/2:(oh-ih)/2:color=0x00000000:eval=frame,format=rgba,"
                 f"fade=t=in:st=0:d=0.45:alpha=1,fade=t=out:st={fade_out_z:.2f}:d=0.8:alpha=1[zod];"
-                f"[{last_v}][zod]overlay=340-w/2:295-h/2[bgz];"
+                f"[{last_v}][zod]overlay=620-w/2:295-h/2[bgz];"
             )
         last_v = "bgz"
 
