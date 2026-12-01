@@ -57,17 +57,17 @@ WEEKDAY_TEMPLATE_FILES = {
 
 GOD_NAME_MAPPING = {
     0: ("भगवान शंकर", "monday_shiva.png"),
-    1: ("श्री गणेश आणि हनुमानजी", "tuesday_ganesha.png"),
-    2: ("श्री विठ्ठल आणि गणपती बाप्पा", "wednesday_vitthal.png"),
-    3: ("श्री दत्तगुरु आणि स्वामी समर्थ", "thursday_datta.png"),
+    1: ("श्री हनुमानजी आणि गणेश", "tuesday_hanuman.png"),
+    2: ("श्री कृष्ण आणि विठ्ठल", "wednesday_krishna.png"),
+    3: ("श्री विष्णू आणि दत्तगुरु", "thursday_vishnu.png"),
     4: ("महालक्ष्मी माता", "friday_lakshmi.png"),
-    5: ("शनिदेव आणि मारुतीराया", "saturday_hanuman.png"),
+    5: ("शनिदेव आणि मारुतीराया", "saturday_shani.png"),
     6: ("सूर्यदेव", "sunday_surya.png"),
 }
 
 ZODIAC_FILES = [
     "01_mesh.png", "02_vrishabh.png", "03_mithun.png", "04_kark.png",
-    "05_simha.png", "06_kanya.png", "07_tula.png", "08_vrishchik.png",
+    "05_singh.png", "06_kanya.png", "07_tula.png", "08_vrishchik.png",
     "09_dhanu.png", "10_makar.png", "11_kumbh.png", "12_meen.png",
 ]
 
@@ -174,7 +174,7 @@ def generate_content_with_gemini(
 {strategy_context}
 
 खालील १५ भागांच्या अचूक JSON फॉरमॅटमध्येच पूर्ण मराठीत माहिती द्या (इतर कोणताही मजकूर लिहू नका).
-टीप: heading आणि highlights मध्ये कोणतेही इमोजी किंवा विशेष चिन्हे वापरू नका.
+टीप: heading आणि highlights मध्ये कोणतेही इमोजी किंवा विशेष चिन्हे वापरू नका. संपूर्ण मजकूर शुद्ध मराठीत असावा (हिंदी शब्द वापरू नका), आणि वेळ लिहिताना शून्य न लावता लिहा (उदा. "06:56" ऐवजी "६ वाजून ५६ मिनिटे").
 - Part 1 (id: "intro"): थेट २० सेकंदांचा जबरदस्त हुक — {date_str} ({weekday_mr}) चा शुभ योग सांगून आजच्या विशेष कोणत्या २ किंवा ३ राशींना मोठा धनलाभ व यश मिळणार आहे ते सुरुवातीलाच नावाने सांगा, आणि मग मेष ते मीन भविष्य पाहण्याचे आवाहन करा.
 - Part 2 (id: "panchang"): वरील सत्यापित पंचांगानुसार तिथी, नक्षत्र, योग, सूर्योदय-सूर्यास्त, अभिजीत मुहूर्त आणि राहुकाळ.
 - Part 3 ते 14 (id: "rashi_1" ते "rashi_12"): मेष ते मीन १२ राशी (प्रत्येक राशीत करिअर, आर्थिक स्थिती, आरोग्य, प्रेमजीवन आणि १ अचूक उपाय; प्रत्येक राशी सुमारे २५-३२ सेकंदांत आटोपशीर लिहा; आणि ६व्या राशीत म्हणजेच कन्या/सिंह नंतर मध्यावर स्पष्टपणे सांगा: "मित्रांनो व्हिडिओला लाईक करा, कमेंटमध्ये {god_name} लिहा आणि नवीन असाल तर सबस्क्राईब जरूर करा").
@@ -420,35 +420,34 @@ def render_staggered_card_layers(
     layer_prefix: Path,
     is_vertical: bool,
     font_path: str,
-) -> list[Path]:
-    """Renders separate transparent PNG layers: [bg, title, line_0, line_1, ...] for staggered animation."""
-    width, height = (1080, 1920) if is_vertical else (1920, 1080)
+) -> tuple[list[Path], tuple[int, int]]:
+    """Renders compact cropped transparent PNG layers (much faster in FFmpeg than full 1080p) + (ox, oy)."""
     if is_vertical:
-        x1, y1, x2, y2 = 50, 930, 930, 1340
+        ox, oy, cw, ch = 50, 930, 880, 410
         title_size, body_size = 50, 38
     else:
-        x1, y1, x2, y2 = 60, 585, 1270, 920
+        ox, oy, cw, ch = 60, 585, 1210, 340
         title_size, body_size = 44, 34
 
     font_title = ImageFont.truetype(font_path, title_size) if font_path else ImageFont.load_default()
     font_body = ImageFont.truetype(font_path, body_size) if font_path else ImageFont.load_default()
 
     # Layer 0: Card Frame
-    bg_img = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    bg_img = Image.new("RGBA", (cw, ch), (0, 0, 0, 0))
     bg_draw = ImageDraw.Draw(bg_img)
-    bg_draw.rounded_rectangle([x1, y1, x2, y2], radius=28, fill=(10, 14, 35, 215), outline=(235, 185, 65, 245), width=4)
+    bg_draw.rounded_rectangle([0, 0, cw - 1, ch - 1], radius=28, fill=(10, 14, 35, 215), outline=(235, 185, 65, 245), width=4)
     bg_path = Path(f"{layer_prefix}_bg.png")
     bg_img.save(str(bg_path), "PNG")
 
     # Layer 1: Card Title + Divider
-    title_img = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    title_img = Image.new("RGBA", (cw, ch), (0, 0, 0, 0))
     t_draw = ImageDraw.Draw(title_img)
     clean_heading = clean_marathi_text(heading)
-    cy = y1 + 22
-    for line in wrap_text(t_draw, clean_heading, font_title, (x2 - x1) - 60):
-        t_draw.text((x1 + 32, cy), line, fill=(255, 222, 110, 255), font=font_title)
+    cy = 22
+    for line in wrap_text(t_draw, clean_heading, font_title, cw - 60):
+        t_draw.text((32, cy), line, fill=(255, 222, 110, 255), font=font_title)
         cy += title_size + 10
-    t_draw.line([(x1 + 32, cy + 4), (x2 - 32, cy + 4)], fill=(235, 185, 65, 200), width=3)
+    t_draw.line([(32, cy + 4), (cw - 32, cy + 4)], fill=(235, 185, 65, 200), width=3)
     cy += 20
     title_path = Path(f"{layer_prefix}_title.png")
     title_img.save(str(title_path), "PNG")
@@ -460,10 +459,10 @@ def render_staggered_card_layers(
         clean_h = clean_marathi_text(h).lstrip(".- ").strip()
         if not clean_h:
             continue
-        line_img = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+        line_img = Image.new("RGBA", (cw, ch), (0, 0, 0, 0))
         l_draw = ImageDraw.Draw(line_img)
-        for li, line in enumerate(wrap_text(l_draw, f"{idx}. {clean_h}", font_body, (x2 - x1) - 70)):
-            px = x1 + 34 if li == 0 else x1 + 66
+        for li, line in enumerate(wrap_text(l_draw, f"{idx}. {clean_h}", font_body, cw - 70)):
+            px = 34 if li == 0 else 66
             l_draw.text((px, cy), line, fill=(245, 248, 255, 255), font=font_body)
             cy += body_size + 10
         cy += 6
@@ -471,7 +470,7 @@ def render_staggered_card_layers(
         line_img.save(str(l_path), "PNG")
         layers.append(l_path)
 
-    return layers
+    return layers, (ox, oy)
 
 
 def render_marathi_thumbnail(
@@ -499,7 +498,6 @@ def render_marathi_thumbnail(
 
         draw = ImageDraw.Draw(img)
         parts = date_str.split()
-        # Only Date + Month (NO Year)
         short_date = f"{parts[0]} {parts[1]}" if len(parts) >= 2 else date_str
         f_date = ImageFont.truetype(font_path, 118) if font_path else ImageFont.load_default()
         tw = draw.textlength(short_date, font=f_date)
@@ -520,7 +518,6 @@ def render_marathi_thumbnail(
         img.convert("RGB").save(str(out_png), "PNG", quality=95)
         return
 
-    # Fallback if template is absent
     img = Image.new("RGBA", (width, height), (0, 0, 0, 255))
     if chakra_png.exists():
         chk = Image.open(chakra_png).convert("RGBA").resize((430, 430), Image.Resampling.LANCZOS)
@@ -564,6 +561,7 @@ def build_segment_video(
     chakra_png: Path,
     zodiac_png: Path | None,
     card_layers: list[Path],
+    card_pos: tuple[int, int],
     audio_path: Path,
     duration: float,
     out_mp4: Path,
@@ -576,6 +574,7 @@ def build_segment_video(
         "-loop", "1", "-i", str(deity_png),
     ]
     next_idx = 3
+    ox, oy = card_pos
 
     if is_vertical:
         fc = (
@@ -593,27 +592,27 @@ def build_segment_video(
         )
     last_v = "bg2"
 
-    # 1. Zodiac Icon enters FIRST (0.0s)
+    # 1. Zodiac Icon enters FIRST (0.0s) with clear Zoom-In (0.30 -> 1.0) and smooth Fade-Out
     if zodiac_png and zodiac_png.exists():
         z_idx = next_idx
         next_idx += 1
         inputs.extend(["-loop", "1", "-i", str(zodiac_png)])
-        fade_out_z = max(1.0, duration - 1.0)
+        fade_out_z = max(0.9, duration - 0.9)
         if is_vertical:
             fc += (
-                f"[{z_idx}:v]scale=w='trunc(420*min(0.85+0.075*t,1.0)/2)*2':h=-1:eval=frame,format=rgba,"
-                f"fade=t=in:st=0:d=0.9:alpha=1,fade=t=out:st={fade_out_z:.2f}:d=0.9:alpha=1[zod];"
+                f"[{z_idx}:v]scale=w='trunc(420*min(0.30+0.82*t,1.0)/2)*2':h=-1:eval=frame,format=rgba,"
+                f"fade=t=in:st=0:d=0.45:alpha=1,fade=t=out:st={fade_out_z:.2f}:d=0.8:alpha=1[zod];"
                 f"[{last_v}][zod]overlay=(W-w)/2:500+(410-h)/2[bgz];"
             )
         else:
             fc += (
-                f"[{z_idx}:v]scale=w='trunc(440*min(0.82+0.09*t,1.0)/2)*2':h=-1:eval=frame,format=rgba,"
-                f"fade=t=in:st=0:d=0.8:alpha=1,fade=t=out:st={fade_out_z:.2f}:d=0.9:alpha=1[zod];"
+                f"[{z_idx}:v]scale=w='trunc(440*min(0.30+0.82*t,1.0)/2)*2':h=-1:eval=frame,format=rgba,"
+                f"fade=t=in:st=0:d=0.45:alpha=1,fade=t=out:st={fade_out_z:.2f}:d=0.8:alpha=1[zod];"
                 f"[{last_v}][zod]overlay=340-w/2:295-h/2[bgz];"
             )
         last_v = "bgz"
 
-    # 2. Staggered Card Layers: bg (0.7s) -> title (1.2s) -> lines (1.8s, 3.1s, 4.4s)
+    # 2. Compact Staggered Card Layers: bg (0.7s) -> title (1.2s) -> lines (1.8s, 3.1s, 4.4s)
     card_fade_out = max(0.8, duration - 0.8)
     layer_starts = [0.7, 1.2, 1.8, 3.1, 4.4]
     for l_i, l_path in enumerate(card_layers):
@@ -627,7 +626,7 @@ def build_segment_video(
             f"[{in_idx}:v]format=rgba,"
             f"fade=t=in:st={st:.2f}:d={fade_d:.2f}:alpha=1,"
             f"fade=t=out:st={card_fade_out:.2f}:d=0.6:alpha=1[cl{l_i}];"
-            f"[{last_v}][cl{l_i}]overlay=0:0:enable='gte(t,{st:.2f})'[{out_label}];"
+            f"[{last_v}][cl{l_i}]overlay={ox}:{oy}:enable='gte(t,{st:.2f})'[{out_label}];"
         )
         last_v = out_label
 
@@ -660,7 +659,7 @@ def build_segment_video(
         "-filter_complex", fc,
         "-map", "[vout]",
         "-map", f"{audio_idx}:a",
-        "-c:v", "libx264", "-preset", "ultrafast", "-crf", "23", "-threads", "2", "-r", "24",
+        "-c:v", "libx264", "-preset", "ultrafast", "-crf", "23", "-threads", "0", "-r", "24",
         "-c:a", "aac", "-b:a", "192k", "-pix_fmt", "yuv420p",
         "-t", f"{duration:.2f}",
         str(out_mp4),
@@ -795,7 +794,7 @@ def main():
         duration = generate_segment_audio(part["narration"], gemini_voice, edge_voice, mp3_path)
         print(f"Part {idx + 1}/{total_parts}: audio ready ({duration:.1f}s), rendering staggered video...")
 
-        card_layers = render_staggered_card_layers(
+        card_layers, card_pos = render_staggered_card_layers(
             part["heading"],
             part.get("highlights", []),
             work_dir / f"card_{idx:02d}",
@@ -808,7 +807,7 @@ def main():
         show_cta_pill = (is_vertical and idx == total_parts - 1) or (not is_vertical and idx in (7, total_parts - 1))
 
         build_segment_video(
-            smooth_bg, deity_png, chakra_png, zodiac_png, card_layers,
+            smooth_bg, deity_png, chakra_png, zodiac_png, card_layers, card_pos,
             mp3_path, duration, seg_mp4, is_vertical, show_cta_pill=show_cta_pill,
         )
         segment_videos.append(seg_mp4)
