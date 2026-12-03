@@ -1,6 +1,8 @@
 import datetime
 import json
 import os
+import urllib.parse
+import urllib.request
 from pathlib import Path
 
 import pytz
@@ -9,7 +11,8 @@ from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
 
 IST = pytz.timezone("Asia/Kolkata")
-STRATEGY_FILE = Path(__file__).resolve().parent / "strategy_notes.json"
+ROOT_DIR = Path(__file__).resolve().parent
+STRATEGY_FILE = ROOT_DIR / "assets" / "strategy.json"
 
 
 def get_credentials() -> Credentials:
@@ -27,6 +30,23 @@ def get_credentials() -> Credentials:
     )
 
 
+def send_telegram_alert(message: str) -> None:
+    token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+    chat_id = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
+    if not token or not chat_id:
+        print("Telegram alert skipped (missing TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID).")
+        return
+    try:
+        url = f"https://api.telegram.org/bot{token}/sendMessage"
+        payload = urllib.parse.urlencode({"chat_id": chat_id, "text": message}).encode("utf-8")
+        req = urllib.request.Request(url, data=payload, method="POST")
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            resp.read()
+        print("Telegram analytics alert sent.")
+    except Exception as exc:
+        print(f"Telegram alert failed: {exc}")
+
+
 def main():
     creds = get_credentials()
     youtube = build("youtube", "v3", credentials=creds)
@@ -35,9 +55,13 @@ def main():
     end_date = datetime.datetime.now(IST).date()
     start_date = end_date - datetime.timedelta(days=14)
 
-    # 1. Fetch recent uploaded videos
     ch_resp = youtube.channels().list(part="contentDetails,statistics", mine=True).execute()
-    uploads_pl = ch_resp["items"][0]["contentDetails"]["relatedPlaylists"]["uploads"]
+    ch_item = ch_resp["items"][0]
+    ch_stats = ch_item.get("statistics", {})
+    total_subs = int(ch_stats.get("subscriberCount", 0))
+    total_ch_views = int(ch_stats.get("viewCount", 0))
+
+    uploads_pl = ch_item["contentDetails"]["relatedPlaylists"]["uploads"]
     pl_items = youtube.playlistItems().list(part="snippet", playlistId=uploads_pl, maxResults=15).execute()
 
     video_ids = [item["snippet"]["resourceId"]["videoId"] for item in pl_items.get("items", [])]
@@ -59,8 +83,8 @@ def main():
             "comments": int(st.get("commentCount", 0)),
         })
 
-    # 2. Fetch Analytics summary
-    analytics_data = {}
+    analytics_rows = []
+    analytics_error = ""
     try:
         rep = yt_analytics.reports().query(
             ids="channel==MINE",
@@ -70,37 +94,69 @@ def main():
             dimensions="day",
             sort="day",
         ).execute()
-        analytics_data = rep.get("rows", [])
+        analytics_rows = rep.get("rows", [])
     except Exception as e:
-        print(f"Analytics API query note (ensure YouTube Analytics API is enabled & token updated): {e}")
+        analytics_error = str(e)
+        print(f"Analytics API query note: {e}")
 
-    # 3. Ask Gemini to synthesize actionable SEO & Hook strategy
+    views_14d = sum(r[1] for r in analytics_rows) if analytics_rows else 0
+    watch_hours_14d = round(sum(r[2] for r in analytics_rows) / 60.0, 1) if analytics_rows else 0.0
+    avg_avd_sec = int(sum(r[3] for r in analytics_rows) / len(analytics_rows)) if analytics_rows else 0
+    subs_14d = sum(r[5] for r in analytics_rows) if analytics_rows else 0
+    avd_m, avd_s = divmod(avg_avd_sec, 60)
+
     client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
     prompt = f"""
 You are a Marathi YouTube Growth & SEO Strategist for 'भाग्यचक्र - आजचे राशीभविष्य'.
-Analyze the last 14 days of video performance and analytics below and produce a concise JSON strategy to improve CTR, retention, and Shorts views for next week:
+Analyze the last 14 days of video performance and analytics below and produce a concise Marathi JSON strategy to improve CTR, retention, and subscribers:
 
 Videos: {json.dumps(video_summaries, ensure_ascii=False)}
-Daily Analytics (day, views, watch_mins, avg_view_sec, likes, subs_gained): {json.dumps(analytics_data, ensure_ascii=False)}
+Daily Analytics (day, views, watch_mins, avg_view_sec, likes, subs_gained): {json.dumps(analytics_rows, ensure_ascii=False)}
 
 Return ONLY valid JSON:
 {{
   "updated_at": "{end_date.isoformat()}",
-  "best_title_pattern": "मराठी + इंग्रजी कीवर्ड्स असलेला सर्वोत्तम टायटल पॅटर्न",
-  "recommended_hook_style": "थंबनेल आणि पहिल्या ३ सेकंदांसाठी सर्वोत्तम हुक",
+  "best_title_pattern": "मराठी कीवर्ड्स असलेला सर्वोत्तम टायटल पॅटर्न",
+  "recommended_hook_style": "पहिल्या २० सेकंदांसाठी सर्वोत्तम हुक व सल्ला",
   "shorts_tip": "Shorts साठी खास सूचना",
   "extra_seo_tags": ["tag1", "tag2", "tag3", "tag4", "tag5"]
 }}
 """
-    resp = client.models.generate_content(
-        model="gemini-3.8-flash",
-        contents=prompt,
-        config={"response_mime_type": "application/json"},
+    strategy = {}
+    try:
+        resp = client.models.generate_content(
+            model="gemini-3.8-flash",
+            contents=prompt,
+            config={"response_mime_type": "application/json"},
+        )
+        strategy = json.loads(resp.text)
+        STRATEGY_FILE.parent.mkdir(parents=True, exist_ok=True)
+        STRATEGY_FILE.write_text(json.dumps(strategy, ensure_ascii=False, indent=2), encoding="utf-8")
+        print("Updated assets/strategy.json successfully!")
+    except Exception as e:
+        print(f"Strategy generation note: {e}")
+
+    top_vids = sorted(video_summaries, key=lambda x: x["views"], reverse=True)[:3]
+    top_lines = "\n".join([f"  {i+1}. {v['views']} views — {v['title'][:42]}..." for i, v in enumerate(top_vids)])
+    tip = strategy.get("recommended_hook_style", "")
+    msg = (
+        f"📊 भाग्यचक्र Analytics रिपोर्ट ({end_date.strftime('%d %b %Y')})\n\n"
+        f"👥 एकूण Subscribers: {total_subs} (१४ दिवसांत +{subs_14d})\n"
+        f"👁️ एकूण Channel Views: {total_ch_views:,}\n"
+        f"⏱️ मागील १४ दिवस Watch Time: {watch_hours_14d} तास ({views_14d:,} views)\n"
+        f"⏳ सरासरी AVD: {avd_m}:{avd_s:02d} मिनिटे\n\n"
+        f"🏆 टॉप ३ व्हिडिओ:\n{top_lines}"
     )
-    strategy = json.loads(resp.text)
-    STRATEGY_FILE.write_text(json.dumps(strategy, ensure_ascii=False, indent=2), encoding="utf-8")
-    print("Updated strategy_notes.json successfully!")
+    if tip:
+        msg += f"\n\n💡 सल्ला: {tip}"
+    if analytics_error:
+        msg += "\n\n⚠️ टीप: Watch Time साठी Google Cloud मध्ये 'YouTube Analytics API' Enable करा आणि yt-analytics.readonly स्कोपसह नवीन Refresh Token घ्या."
+    send_telegram_alert(msg)
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Exception as exc:
+        send_telegram_alert(f"❌ भाग्यचक्र Analytics रिपोर्ट फेल झाला!\n⚠️ कारण: {str(exc)[:300]}")
+        raise

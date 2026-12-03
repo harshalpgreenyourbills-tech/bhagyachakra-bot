@@ -4,6 +4,7 @@ import base64
 import datetime
 import json
 import os
+import random
 import re
 import shutil
 import subprocess
@@ -121,14 +122,38 @@ def get_target_date(mode: str) -> datetime.datetime:
 
 
 def pick_voice(mode: str, target_date: datetime.datetime) -> tuple[str, str]:
-    """Returns (gemini_voice_name, edge_tts_voice)."""
-    if mode == "short_morning":
-        return ("Kore", "mr-IN-AarohiNeural")
-    if mode == "short_afternoon":
-        return ("Charon", "mr-IN-ManoharNeural")
-    if target_date.day % 2 == 0:
-        return ("Kore", "mr-IN-AarohiNeural")
+    """Returns (gemini_voice_name, edge_tts_voice). Always Male voice per user preference."""
     return ("Charon", "mr-IN-ManoharNeural")
+
+
+def pick_background_video() -> Path:
+    bg_dir = ASSETS_DIR / "backgrounds"
+    candidates = sorted(bg_dir.glob("*.mp4"))
+    if candidates:
+        return random.choice(candidates)
+    return bg_dir / "celestial.mp4"
+
+
+def load_festivals() -> list[dict]:
+    fpath = ASSETS_DIR / "festivals.json"
+    if fpath.exists():
+        try:
+            return json.loads(fpath.read_text(encoding="utf-8"))
+        except Exception:
+            pass
+    return []
+
+
+def get_upcoming_festival(ref_date: datetime.date, min_days: int = 1, max_days: int = 3) -> dict | None:
+    for item in load_festivals():
+        try:
+            fdate = datetime.date.fromisoformat(item["date"])
+            diff = (fdate - ref_date).days
+            if min_days <= diff <= max_days:
+                return {**item, "days_left": diff, "date_obj": fdate}
+        except Exception:
+            continue
+    return None
 
 
 def load_strategy_notes() -> str:
@@ -169,9 +194,12 @@ def generate_content_with_gemini(
     date_str: str,
     weekday_mr: str,
     god_name: str,
-    target_chars: int = 5500,
+    target_chars: int = 11800,
     dedication_line: str = "",
     deity_chant: str = "",
+    upcoming_festival_note: str = "",
+    special_title_hint: str = "",
+    rashi_focus: str = "",
 ) -> dict:
     api_key = os.environ["GEMINI_API_KEY"]
     client = genai.Client(api_key=api_key, http_options=types.HttpOptions(timeout=60000))
@@ -182,19 +210,27 @@ def generate_content_with_gemini(
         prompt = f"""
 तुम्ही एक अनुभवी वैदिक ज्योतिषी आणि 'भाग्यचक्र' (Bhagya Chakra) YouTube चॅनेलचे स्क्रिप्ट लेखक आहात.
 दिनांक: {date_str} | वार: {weekday_mr} | आजचे विशेष दैवत: {god_name}
-एकूण स्क्रिप्टची लांबी अंदाजे {target_chars} अक्षरे असावी (६ ते ७ मिनिटांचा संतुलित, प्रभावी व्हिडिओ).
+एकूण स्क्रिप्टची लांबी अंदाजे {target_chars} अक्षरे असावी (१५ ते १७ मिनिटांचा सविस्तर, प्रभावी व्हिडिओ).
 
 खालील अधिकृत पंचांग माहितीचाच वापर करा (अंदाजे आकडे लिहू नका):
 {panchang_facts}
 
 {strategy_context}
 
-खालील १५ भागांच्या अचूक JSON फॉरमॅटमध्येच पूर्ण मराठीत माहिती द्या (इतर कोणताही मजकूर लिहू नका).
-टीप: heading आणि highlights मध्ये कोणतेही इमोजी किंवा विशेष चिन्हे वापरू नका. संपूर्ण मजकूर शुद्ध मराठीत असावा (हिंदी शब्द वापरू नका), आणि वेळ लिहिताना शून्य न लावता लिहा (उदा. "06:56" ऐवजी "६ वाजून ५६ मिनिटे").
-- Part 1 (id: "intro"): थेट २० सेकंदांचा जबरदस्त हुक — {date_str} ({weekday_mr}) चा शुभ योग सांगून आजच्या विशेष कोणत्या २ किंवा ३ राशींना मोठा धनलाभ व यश मिळणार आहे ते सुरुवातीलाच नावाने सांगा, आणि मग मेष ते मीन भविष्य पाहण्याचे आवाहन करा.
-- Part 2 (id: "panchang"): वरील सत्यापित पंचांगानुसार तिथी, नक्षत्र, योग, सूर्योदय-सूर्यास्त, अभिजीत मुहूर्त आणि राहुकाळ.
-- Part 3 ते 14 (id: "rashi_1" ते "rashi_12"): मेष ते मीन १२ राशी (प्रत्येक राशीत करिअर, आर्थिक स्थिती, आरोग्य, प्रेमजीवन आणि १ अचूक उपाय; प्रत्येक राशी सुमारे २५-३२ सेकंदांत आटोपशीर लिहा; आणि ६व्या राशीत म्हणजेच कन्या/सिंह नंतर मध्यावर स्पष्टपणे सांगा: "मित्रांनो व्हिडिओला लाईक करा, {dedication_line}, तर कमेंटमध्ये लिहा {deity_chant} आणि नवीन असाल तर सबस्क्राईब जरूर करा").
-- Part 15 (id: "extro"): व्हिडिओ पूर्ण पाहिल्याबद्दल आभार, दररोज सर्वात आधी आजचे राशीभविष्य पाहण्यासाठी चॅनेलला सबस्क्राईब व मित्रांसोबत शेअर करण्याची विनंती आणि शेवटी "{deity_chant}" चा जयघोष.
+भाषा व नैसर्गिक शैलीचे कडक नियम:
+1. संपूर्ण मजकूर शुद्ध, नैसर्गिक आणि संवादात्मक मराठीत असावा (हिंदी शब्द जसे 'जिससे', 'कारोबार', 'टोटका', 'बहुत' अजिबात वापरू नका).
+2. मराठी उच्चाराप्रमाणे वेळ व संख्या शब्दांत लिहा (उदा. "06:56" ऐवजी "सहा वाजून छप्पन्न मिनिटे", "%" ऐवजी "टक्के").
+3. कृत्रिम किंवा यांत्रिक (robotic) वाटणारे एकाच साच्यातले वाक्य प्रत्येक राशीत पुन्हा वापरू नका; प्रत्येक राशीची सुरुवात वेगळ्या, जिवंत आणि नैसर्गिक पद्धतीने करा.
+4. heading आणि highlights मध्ये कोणतेही इमोजी किंवा विशेष चिन्हे वापरू नका.
+
+खालील १५ भागांच्या अचूक JSON फॉरमॅटमध्येच माहिती द्या:
+- Part 1 (id: "intro"): फक्त २० ते २५ सेकंदांचा आटोपशीर हुक (जास्त लांबवू नका) — {date_str} ({weekday_mr}) चा शुभ योग सांगून आजच्या विशेष कोणत्या २ किंवा ३ राशींना मोठा धनलाभ व यश मिळणार आहे ते सुरुवातीलाच सांगा, आणि "उद्याचे राशीभविष्य सर्वात आधी पाहण्यासाठी चॅनेल नक्की सबस्क्राईब करा" असे आवाहन करून मेष ते मीन भविष्य सुरू करा.
+- Part 2 (id: "panchang"): नेहमीप्रमाणे आटोपशीर (३५-४५ सेकंद, लांबवू नका) — वरील सत्यापित पंचांगानुसार तिथी, नक्षत्र, योग, सूर्योदय-सूर्यास्त, अभिजीत मुहूर्त आणि राहुकाळ.
+- Part 3 ते 14 (id: "rashi_1" ते "rashi_12"): मेष ते मीन १२ राशी — व्हिडिओची वाढवलेली संपूर्ण लांबी फक्त या १२ राशींवरच खर्च करा! प्रत्येक राशी सविस्तर (सुमारे ६५ ते ७५ सेकंद, म्हणजेच प्रत्येक राशीसाठी ८५० ते ९५० अक्षरे) लिहा:
+  * प्रत्येक राशीच्या narration मध्ये आधी करिअर, नोकरी-व्यवसाय, आर्थिक स्थिती, आरोग्य व कौटुंबिक/प्रेमजीवन नैसर्गिक ओघवत्या भाषेत सांगा आणि **अगदी शेवटी (त्या राशीचे भविष्य संपतानाच, संपूर्ण व्हिडिओच्या शेवटी नाही!) त्या राशीसाठीचे खास वैयक्तिक मार्गदर्शन (Rashi-specific guidance) आणि १ अचूक विशेष उपाय द्या** — जेणेकरून प्रत्येक राशीचे प्रेक्षक शेवटपर्यंत व्हिडिओ पाहतील.
+  * प्रत्येक राशीच्या "highlights" (कार्डवरील ३ मुद्दे) मध्ये नेमके ३ मुद्दे ठेवा: (१) करिअर/आर्थिक मुख्य मुद्दा, (२) आरोग्य/नातेसंबंध/शुभ रंग व अंक, आणि **(३) तिसरा मुद्दा अनिवार्यपणे त्या राशीसाठीचा विशेष उपाय दर्शवणारा असावा** (उदा. "विशेष उपाय: श्री हनुमानजींना लाल फूल अर्पण करा").
+  * ६व्या राशीत (कन्या) शेवटी मध्यावर स्पष्टपणे सांगा: "मित्रांनो व्हिडिओला लाईक करा, {dedication_line}, तर कमेंटमध्ये लिहा {deity_chant} आणि नवीन असाल तर सबस्क्राईब जरूर करा".
+- Part 15 (id: "extro"): फक्त २० ते २५ सेकंदांचा आटोपशीर शेवट (लांबवू नका) — व्हिडिओ पूर्ण पाहिल्याबद्दल आभार, उद्याचे राशीभविष्य सर्वात आधी पाहण्यासाठी चॅनेल नक्की सबस्क्राईब व शेअर करण्याची विनंती, {upcoming_festival_note} आणि शेवटी "{deity_chant}" चा जयघोष.
 
 JSON फॉरमॅट:
 {{
@@ -213,6 +249,65 @@ JSON फॉरमॅट:
   ]
 }}
 टीप: "rashi_index" हा intro/panchang/extro साठी 0 ठेवा आणि मेष (1) ते मीन (12) साठी अनुक्रमे 1 ते 12 ठेवा. एकूण १५ parts असलेच पाहिजेत.
+"""
+    elif mode == "weekly":
+        prompt = f"""
+तुम्ही एक अनुभवी वैदिक ज्योतिषी आणि 'भाग्यचक्र' YouTube चॅनेलचे स्क्रिप्ट लेखक आहात.
+दिनांक: {date_str} पासून येणाऱ्या संपूर्ण ७ दिवसांचे (साप्ताहिक) राशीभविष्य बनवायचे आहे.
+एकूण स्क्रिप्टची लांबी अंदाजे {target_chars} अक्षरे असावी (२५ ते ३०+ मिनिटांचा सविस्तर साप्ताहिक विशेष व्हिडिओ).
+पंचांग व ग्रहस्थिती संदर्भ: {panchang_facts}
+{strategy_context}
+
+भाषा नियम: शुद्ध नैसर्गिक मराठी (हिंदी शब्द नकोत), संख्या व तारखा उच्चाराप्रमाणे मराठीत, वेगवेगळी जिवंत वाक्यरचना, आणि heading/highlights मध्ये इमोजी नकोत.
+१५ भागांचा JSON फॉरमॅट द्या:
+- Part 1 (id: "intro"): ३० सेकंद — येणाऱ्या आठवड्याचे महत्त्व, आठवड्यातील **टॉप ३ भाग्यवान राशी** आणि चॅनेल सबस्क्राईब करण्याचे आवाहन.
+- Part 2 (id: "panchang"): १ मिनिट — येणाऱ्या ७ दिवसांतील महत्त्वाचे सण, एकादशी/प्रदोष, शुभ मुहूर्त आणि ग्रहबदल.
+- Part 3 ते 14 (id: "rashi_1" ते "rashi_12"): मेष ते मीन १२ राशी — प्रत्येक राशीसाठी **सुमारे २ मिनिटे (१,४०० ते १,५५० अक्षरे)**: आठवड्याची सुरुवात कशी असेल, कोणते दिवस शुभ आणि कोणत्या दिवशी काळजी घ्यावी, करिअर/व्यवसाय, धनलाभ, आरोग्य, कौटुंबिक जीवन आणि **त्या राशीच्या शेवटी आठवड्याचा खास उपाय व मार्गदर्शन**. प्रत्येक राशीच्या highlights मध्ये ३ मुद्दे ठेवा ज्यातील ३रा मुद्दा `"विशेष उपाय: ..."` असावा.
+- Part 15 (id: "extro"): २५ सेकंद — आभार, सबस्क्राईब आवाहन, {upcoming_festival_note} आणि "{deity_chant}" चा जयघोष.
+
+JSON फॉरमॅट:
+{{
+  "title": "साप्ताहिक राशीभविष्य मराठी | {date_str} पासून पुढचे ७ दिवस १२ राशींसाठी कसे राहतील? | Bhagya Chakra",
+  "festival_badge": "साप्ताहिक विशेष",
+  "description": "येणाऱ्या आठवड्याचे १२ राशींचे सविस्तर साप्ताहिक भविष्य व उपाय. #साप्ताहिकराशीभविष्य #BhagyaChakra #marathirashibhavishya",
+  "tags": ["साप्ताहिक राशीभविष्य", "Weekly Horoscope Marathi", "Bhagya Chakra", "मराठी राशीभविष्य"],
+  "parts": [
+    {{"id": "intro", "rashi_index": 0, "heading": "साप्ताहिक राशीभविष्य विशेष", "highlights": ["येणाऱ्या ७ दिवसांचे संपूर्ण भविष्य", "आठवड्यातील ३ भाग्यवान राशी", "विशेष ग्रहयोग व महाउपाय"], "narration": "..."}}
+  ]
+}}
+"""
+    elif mode in ("festival", "festival_auto"):
+        fest_name = special_title_hint or "विशेष सण व शुभ योग"
+        prompt = f"""
+तुम्ही 'भाग्यचक्र' YouTube चॅनेलसाठी '{fest_name}' या सणावर आधारित ८ ते १० मिनिटांचा विशेष व्हिडिओ लिहीत आहात.
+सणाची माहिती: {fest_name} | संदर्भ दिनांक: {date_str}
+पंचांग व संदर्भ: {panchang_facts}
+भाषा नियम: शुद्ध नैसर्गिक मराठी, वेळ व तिथी शब्दांत, रोबोटिक वाक्ये टाळा, heading/highlights मध्ये इमोजी नकोत.
+
+१५ भागांच्या JSON फॉरमॅटमध्ये माहिती द्या:
+- Part 1 (id: "intro"): ३० सेकंद — '{fest_name}' चे महत्त्व आणि सबस्क्राईब आवाहन.
+- Part 2 (id: "panchang"): १ मिनिट — नेमकी तिथी, शुभ मुहूर्त, पूजा विधी आणि काय करावे व काय टाळावे.
+- Part 3 ते 14 (id: "rashi_1" ते "rashi_12"): मेष ते मीन प्रत्येक राशीसाठी '{fest_name}' निमित्त कोणते विशेष फळ मिळेल आणि **शेवटी प्रत्येक राशीसाठी १ अचूक सण-विशेष उपाय** (highlights मध्ये ३रा मुद्दा `"विशेष उपाय: ..."`).
+- Part 15 (id: "extro"): २० सेकंद — शुभेच्छा, सबस्क्राईब आवाहन आणि "{deity_chant}" चा जयघोष.
+
+JSON फॉरमॅट:
+{{
+  "title": "{fest_name} विशेष राशीभविष्य व अचूक उपाय | शुभ मुहूर्त व १२ राशींवर प्रभाव | Bhagya Chakra",
+  "festival_badge": "{fest_name[:16]}",
+  "description": "{fest_name} निमित्त शुभ मुहूर्त, पूजा विधी आणि १२ राशींसाठी विशेष उपाय. #BhagyaChakra #मराठीसण",
+  "tags": ["{fest_name}", "मराठी सण उपाय", "Bhagya Chakra", "राशीभविष्य मराठी"],
+  "parts": [
+    {{"id": "intro", "rashi_index": 0, "heading": "{fest_name} विशेष मार्गदर्शन", "highlights": ["अचूक शुभ मुहूर्त व विधी", "काय करावे आणि काय टाळावे", "१२ राशींसाठी खास उपाय"], "narration": "..."}}
+  ]
+}}
+"""
+    elif mode == "annual_2027":
+        r_label = rashi_focus or "सर्व १२ राशी"
+        prompt = f"""
+तुम्ही 'भाग्यचक्र' YouTube चॅनेलसाठी 'वार्षिक राशीभविष्य २०२७' सिरीजमधील सविस्तर व्हिडिओ ({r_label}) लिहीत आहात.
+एकूण लांबी अंदाजे {target_chars} अक्षरे (१० ते १२+ मिनिटे). शुद्ध नैसर्गिक मराठीत, आकडे शब्दांत आणि heading/highlights मध्ये इमोजी न वापरता लिहा.
+जर "{rashi_focus}" ही एखादी एक राशी असेल तर त्या एका राशीचे २०२७ चे १२ महिन्यांचे / तिमाहीचे सविस्तर भविष्य (करिअर, धन, आरोग्य, विवाह, शनी-गुरू गोचर आणि शेवटी महाउपाय) ८–१० भागांत विभागून द्या; आणि जर "सर्व १२ राशी" असेल तर १५ भागांत (intro, 2027 ग्रहस्थिती, मेष ते मीन १२ राशी आणि शेवटी विशेष उपाय, extro) द्या.
+JSON फॉरमॅटमध्ये title, festival_badge ("२०२७ वार्षिक"), description, tags, parts (प्रत्येक part मध्ये id, rashi_index, heading, highlights [३ मुद्दे], narration) द्या.
 """
     elif mode == "short_morning":
         prompt = f"""
@@ -498,8 +593,43 @@ def render_marathi_thumbnail(
     out_png: Path,
     font_path: str,
     festival_badge: str = "",
+    mode: str = "long",
+    special_heading: str = "",
 ) -> None:
     width, height = 1280, 720
+    if mode == "weekly":
+        tpl_file = ASSETS_DIR / "thumbnail_templates" / "WEEKLY_SPECIAL.jpg"
+        if tpl_file.exists():
+            img = Image.open(tpl_file).convert("RGBA").resize((width, height), Image.Resampling.LANCZOS)
+            draw = ImageDraw.Draw(img)
+            f_big = ImageFont.truetype(font_path, 96) if font_path else ImageFont.load_default()
+            f_sub = ImageFont.truetype(font_path, 62) if font_path else ImageFont.load_default()
+            draw.text((640, 120), "साप्ताहिक", fill=(255, 225, 90, 255), stroke_width=6, stroke_fill=(15, 10, 25, 255), font=f_big)
+            draw.text((640, 235), "राशीभविष्य", fill=(255, 255, 255, 255), stroke_width=6, stroke_fill=(15, 10, 25, 255), font=f_big)
+            parts = date_str.split()
+            short_date = f"{parts[0]} {parts[1]}" if len(parts) >= 2 else date_str
+            draw.rounded_rectangle([640, 385, 1210, 480], radius=18, fill=(220, 20, 20, 240))
+            draw.text((670, 398), f"{short_date} पासून ७ दिवस", fill=(255, 255, 255, 255), font=f_sub)
+            draw.text((640, 525), "१२ राशी व महाउपाय", fill=(120, 245, 160, 255), stroke_width=4, stroke_fill=(10, 15, 20, 255), font=f_sub)
+            img.convert("RGB").save(str(out_png), "PNG", quality=95)
+            return
+    elif mode in ("festival", "festival_auto", "annual_2027"):
+        tpl_file = ASSETS_DIR / "thumbnail_templates" / "FESTIVAL_SPECIAL.jpg"
+        if tpl_file.exists():
+            img = Image.open(tpl_file).convert("RGBA").resize((width, height), Image.Resampling.LANCZOS)
+            draw = ImageDraw.Draw(img)
+            f_big = ImageFont.truetype(font_path, 82) if font_path else ImageFont.load_default()
+            f_sub = ImageFont.truetype(font_path, 54) if font_path else ImageFont.load_default()
+            title_txt = clean_marathi_text(special_heading or festival_badge or "विशेष राशीभविष्य")
+            y_cur = 150
+            for line in wrap_text(draw, title_txt, f_big, 620)[:3]:
+                draw.text((610, y_cur), line, fill=(255, 225, 95, 255), stroke_width=6, stroke_fill=(25, 5, 10, 255), font=f_big)
+                y_cur += 98
+            draw.rounded_rectangle([610, 490, 1210, 575], radius=18, fill=(255, 210, 40, 245))
+            draw.text((640, 504), "मुहूर्त • १२ राशी • उपाय", fill=(30, 10, 10, 255), font=f_sub)
+            img.convert("RGB").save(str(out_png), "PNG", quality=95)
+            return
+
     tpl_file = ASSETS_DIR / "thumbnail_templates" / WEEKDAY_TEMPLATE_FILES.get(weekday_idx, "MONDAY.jpeg")
 
     if tpl_file.exists():
@@ -705,18 +835,35 @@ def assemble_with_music(segment_videos: list[Path], music_mp3: Path | None, out_
     )
 
     if music_mp3 and music_mp3.exists():
-        subprocess.run(
+        duck_filter = (
+            "[1:a]volume=0.14[bgm_raw];"
+            "[bgm_raw][0:a]sidechaincompress=threshold=0.02:ratio=6:attack=40:release=350[bgm];"
+            "[0:a][bgm]amix=inputs=2:duration=first:normalize=0[aout]"
+        )
+        res = subprocess.run(
             [
                 FFMPEG_EXE, "-y",
                 "-i", str(raw_concat),
                 "-stream_loop", "-1", "-i", str(music_mp3),
-                "-filter_complex", "[1:a]volume=0.12[bgm];[0:a][bgm]amix=inputs=2:duration=first:dropout_transition=2[aout]",
+                "-filter_complex", duck_filter,
                 "-map", "0:v", "-map", "[aout]",
                 "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
                 "-shortest", str(out_mp4),
             ],
-            check=True,
         )
+        if res.returncode != 0:
+            subprocess.run(
+                [
+                    FFMPEG_EXE, "-y",
+                    "-i", str(raw_concat),
+                    "-stream_loop", "-1", "-i", str(music_mp3),
+                    "-filter_complex", "[1:a]volume=0.12[bgm];[0:a][bgm]amix=inputs=2:duration=first:normalize=0[aout]",
+                    "-map", "0:v", "-map", "[aout]",
+                    "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
+                    "-shortest", str(out_mp4),
+                ],
+                check=True,
+            )
     else:
         shutil.move(str(raw_concat), str(out_mp4))
 
@@ -798,12 +945,24 @@ def send_telegram_alert(message: str) -> None:
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--mode", choices=["long", "short_morning", "short_afternoon"], required=True)
-    parser.add_argument("--target-chars", type=int, default=5500)
+    parser.add_argument("--mode", choices=["long", "weekly", "festival", "festival_auto", "annual_2027", "short_morning", "short_afternoon"], required=True)
+    parser.add_argument("--target-chars", type=int, default=11800)
     parser.add_argument("--publish-hour-ist", type=int, default=None)
     parser.add_argument("--publish-minute-ist", type=int, default=30)
+    parser.add_argument("--festival-name", type=str, default="")
+    parser.add_argument("--rashi-name", type=str, default="")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
+
+    now_ist_date = datetime.datetime.now(IST).date()
+    special_title_hint = args.festival_name.strip()
+    if args.mode == "festival_auto":
+        fest_match = get_upcoming_festival(now_ist_date, min_days=2, max_days=2)
+        if not fest_match:
+            print("No festival is 2 days away today. Skipping festival_auto cleanly.")
+            return
+        special_title_hint = fest_match["name"]
+        print(f"Auto-triggered festival video (2 days ahead): {special_title_hint}")
 
     target_date = get_target_date(args.mode)
     date_str = f"{target_date.day} {MARATHI_MONTHS[target_date.month]} {target_date.year}"
@@ -815,7 +974,7 @@ def main():
     is_vertical = args.mode != "long"
     font_path = find_devanagari_font()
 
-    raw_bg = ASSETS_DIR / "backgrounds" / "celestial.mp4"
+    raw_bg = pick_background_video()
     chakra_png = ASSETS_DIR / "deities" / "chakra.png"
     deity_png = ASSETS_DIR / "deities" / deity_filename
     music_files = sorted((ASSETS_DIR / "music").glob("*.mp3"))
@@ -827,7 +986,19 @@ def main():
         f"📅 {date_str} ({weekday_mr})\n"
         f"⏳ व्हिडिओ तयार होत आहे..."
     )
-    data = generate_content_with_gemini(args.mode, date_str, weekday_mr, god_name, args.target_chars, dedication_line=dedication_line, deity_chant=deity_chant)
+    upcoming_fest = get_upcoming_festival(target_date.date(), min_days=1, max_days=3)
+    upcoming_festival_note = (
+        f"तसेच प्रेक्षकांना सांगा की लवकरच '{upcoming_fest['name']}' निमित्त खास विशेष व्हिडिओ आपल्या चॅनेलवर येत आहे, तो चुकू नये म्हणून आत्ताच सबस्क्राईब करा"
+        if upcoming_fest else ""
+    )
+    data = generate_content_with_gemini(
+        args.mode, date_str, weekday_mr, god_name, args.target_chars,
+        dedication_line=dedication_line,
+        deity_chant=deity_chant,
+        upcoming_festival_note=upcoming_festival_note,
+        special_title_hint=special_title_hint,
+        rashi_focus=args.rashi_name.strip(),
+    )
 
     work_dir = Path("build_tmp")
     work_dir.mkdir(exist_ok=True)
@@ -835,6 +1006,8 @@ def main():
     prepare_smooth_background(raw_bg, smooth_bg, is_vertical)
 
     segment_videos = []
+    chapters = []
+    elapsed_sec = 0.0
     parts = data["parts"]
     total_parts = len(parts)
     for idx, part in enumerate(parts):
@@ -861,13 +1034,18 @@ def main():
             smooth_bg, deity_png, chakra_png, zodiac_png, card_layers, card_pos,
             mp3_path, duration, seg_mp4, is_vertical, show_cta_pill=show_cta_pill,
         )
+        ch_sec = 0 if idx == 0 else int(round(elapsed_sec))
+        ch_m, ch_s = divmod(ch_sec, 60)
+        ch_label = clean_marathi_text(part.get("heading", "")) or f"भाग {idx + 1}"
+        chapters.append(f"{ch_m:02d}:{ch_s:02d} {ch_label}")
+        elapsed_sec += duration
         segment_videos.append(seg_mp4)
 
     final_mp4 = work_dir / f"final_{args.mode}.mp4"
     assemble_with_music(segment_videos, music_mp3, final_mp4)
 
     thumb_path = None
-    if args.mode == "long":
+    if args.mode in ("long", "weekly", "festival", "festival_auto", "annual_2027"):
         thumb_path = work_dir / "thumbnail.png"
         render_marathi_thumbnail(
             date_str,
@@ -878,15 +1056,21 @@ def main():
             thumb_path,
             font_path,
             festival_badge=data.get("festival_badge", ""),
+            mode=args.mode,
+            special_heading=special_title_hint or ("२०२७ वार्षिक राशीभविष्य" if args.mode == "annual_2027" else ""),
         )
 
     if args.dry_run:
         print(f"Dry run complete! Video: {final_mp4}")
         return
 
+    description_text = data["description"]
+    if args.mode in ("long", "weekly", "festival", "festival_auto", "annual_2027") and chapters:
+        description_text = f"{description_text}\n\n⏱️ आजच्या राशीभविष्याचे भाग (Chapters):\n" + "\n".join(chapters)
+
     publish_at_utc = compute_publish_at_utc(args.publish_hour_ist, args.publish_minute_ist)
     video_id = upload_to_youtube(
-        final_mp4, thumb_path, data["title"], data["description"], data.get("tags", []), publish_at_utc
+        final_mp4, thumb_path, data["title"], description_text, data.get("tags", []), publish_at_utc
     )
     yt_url = f"https://www.youtube.com/watch?v={video_id}"
     sched_text = f"{args.publish_hour_ist}:{args.publish_minute_ist:02d} IST" if publish_at_utc else "लगेच (Public)"

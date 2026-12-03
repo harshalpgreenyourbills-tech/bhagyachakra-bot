@@ -1,4 +1,4 @@
-name: Daily Long Rashibhavishya (Build 12:17 PM, Publish 8:30 PM IST)
+name: Daily Long Rashibhavishya (15+ Min, Publish 7:30 PM IST)
 
 on:
   workflow_dispatch:
@@ -26,7 +26,7 @@ jobs:
           YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-        run: python -u generate_and_upload.py --mode long --target-chars 5500 --publish-hour-ist 20 --publish-minute-ist 30
+        run: python -u generate_and_upload.py --mode long --target-chars 11800 --publish-hour-ist 19 --publish-minute-ist 30
       - name: Notify Telegram on Failure or Cancel
         if: failure() || cancelled()
         env:

@@ -1,0 +1,54 @@
+name: Festival & 2027 Special Video (Auto 2-Days Ahead + On-Demand)
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'Video type (festival_auto checks 2 days ahead; festival or annual_2027 runs immediately)'
+        required: true
+        default: 'festival_auto'
+        type: choice
+        options:
+          - festival_auto
+          - festival
+          - annual_2027
+      festival_name:
+        description: 'Festival name in Marathi (optional for festival mode)'
+        required: false
+        default: ''
+      rashi_name:
+        description: 'Rashi name in Marathi for annual_2027 (optional, leave blank for all 12)'
+        required: false
+        default: ''
+
+jobs:
+  build_and_upload:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install Marathi Fonts
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends fonts-noto-core
+      - name: Install Python dependencies
+        run: pip install -r requirements.txt
+      - name: Generate Special Video
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          MODE="${{ inputs.mode }}"
+          if [ -z "$MODE" ]; then MODE="festival_auto"; fi
+          if [ "$MODE" = "festival_auto" ]; then
+            python -u generate_and_upload.py --mode festival_auto --target-chars 6500 --publish-hour-ist 18 --publish-minute-ist 0
+          else
+            python -u generate_and_upload.py --mode "$MODE" --target-chars 11800 --festival-name "${{ inputs.festival_name }}" --rashi-name "${{ inputs.rashi_name }}" --publish-hour-ist 18 --publish-minute-ist 0
+          fi
