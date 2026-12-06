@@ -1,23 +1,25 @@
-name: Festival & 2027 Special Video (Auto 2-Days Ahead + On-Demand)
+name: Festival, Monthly & 2027 Special Video
 
 on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'Video type (festival_auto checks 2 days ahead; festival or annual_2027 runs immediately)'
+        description: 'Video type'
         required: true
         default: 'festival_auto'
         type: choice
         options:
           - festival_auto
           - festival
+          - monthly
           - annual_2027
+          - mahavideo_2027
       festival_name:
-        description: 'Festival name in Marathi (optional for festival mode)'
+        description: 'Festival name in Marathi (optional)'
         required: false
         default: ''
       rashi_name:
-        description: 'Rashi name in Marathi for annual_2027 (optional, leave blank for all 12)'
+        description: 'Rashi name in Marathi for annual_2027 (optional)'
         required: false
         default: ''
 
@@ -47,8 +49,8 @@ jobs:
         run: |
           MODE="${{ inputs.mode }}"
           if [ -z "$MODE" ]; then MODE="festival_auto"; fi
-          if [ "$MODE" = "festival_auto" ]; then
-            python -u generate_and_upload.py --mode festival_auto --target-chars 6500 --publish-hour-ist 18 --publish-minute-ist 0
-          else
-            python -u generate_and_upload.py --mode "$MODE" --target-chars 11800 --festival-name "${{ inputs.festival_name }}" --rashi-name "${{ inputs.rashi_name }}" --publish-hour-ist 18 --publish-minute-ist 0
-          fi
+          CHARS=13500
+          if [ "$MODE" = "festival_auto" ] || [ "$MODE" = "festival" ]; then CHARS=6500; fi
+          if [ "$MODE" = "monthly" ]; then CHARS=24500; fi
+          if [ "$MODE" = "mahavideo_2027" ]; then CHARS=29000; fi
+          python -u generate_and_upload.py --mode "$MODE" --target-chars "$CHARS" --festival-name "${{ inputs.festival_name }}" --rashi-name "${{ inputs.rashi_name }}" --publish-hour-ist 18 --publish-minute-ist 0

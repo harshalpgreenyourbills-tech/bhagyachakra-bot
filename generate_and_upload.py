@@ -166,27 +166,48 @@ def load_strategy_notes() -> str:
     return ""
 
 
-def fetch_verified_panchang(client: genai.Client, date_str: str, weekday_mr: str) -> str:
-    """Uses Gemini Google Search grounding to retrieve accurate Panchang details for India."""
-    print(f"Fetching verified Panchang for {date_str} ({weekday_mr})...")
+def get_amanta_month(target_dt: datetime.date) -> tuple[str, str]:
+    """Returns exact Maharashtra Amanta Marathi lunar month & Shaka from panchang_months.json."""
+    mpath = ASSETS_DIR / "panchang_months.json"
+    if mpath.exists():
+        try:
+            for item in json.loads(mpath.read_text(encoding="utf-8")):
+                s = datetime.date.fromisoformat(item["start"])
+                e = datetime.date.fromisoformat(item["end"])
+                if s <= target_dt <= e:
+                    return item["month"], item["shaka"]
+        except Exception:
+            pass
+    return ("", "शके १९४८")
+
+
+def fetch_verified_panchang(client: genai.Client, date_str: str, weekday_mr: str, target_dt: datetime.date | None = None) -> str:
+    """Uses Gemini Google Search grounding to retrieve accurate Maharashtra Amanta Panchang details."""
+    amanta_month, shaka = get_amanta_month(target_dt) if target_dt else ("", "शके १९४८")
+    month_rule = f"Verified Maharashtra Amanta Lunar Month: {amanta_month} ({shaka}). STRICTLY use {amanta_month}, NOT North Indian Purnimanta month." if amanta_month else ""
+    print(f"Fetching verified Amanta Panchang for {date_str} ({weekday_mr}) | Month={amanta_month}...")
     query = (
-        f"Give exact Hindu Panchang for {date_str} ({weekday_mr}) in Maharashtra/India (IST): "
-        f"Marathi Lunar Month, Paksha, Tithi with end time, Nakshatra, Yoga, Sunrise, Sunset, "
-        f"Abhijit Muhurat, Rahu Kaal, and any Ekadashi/Sankashti/Festival if applicable. Keep it concise in Marathi."
+        f"Give exact Maharashtra Amanta (अमांत) Marathi Hindu Panchang for {date_str} ({weekday_mr}) in Mumbai/Pune Maharashtra (IST). "
+        f"{month_rule} "
+        f"Include Paksha, Tithi with end time, Nakshatra, Yoga, Sunrise, Sunset, Abhijit Muhurat, Rahu Kaal, "
+        f"and any Ekadashi/Sankashti/Festival. Keep it concise in pure Marathi."
     )
-    try:
-        resp = client.models.generate_content(
-            model="gemini-3.8-flash",
-            contents=query,
-            config=types.GenerateContentConfig(
-                tools=[types.Tool(google_search=types.GoogleSearch())]
-            ),
-        )
-        print("Verified Panchang fetched via Google Search.")
-        return resp.text or ""
-    except Exception as e:
-        print(f"Panchang search note: {e}")
-        return ""
+    for model_name in ("gemini-3.8-flash", "gemini-2.5-flash"):
+        try:
+            resp = client.models.generate_content(
+                model=model_name,
+                contents=query,
+                config=types.GenerateContentConfig(
+                    tools=[types.Tool(google_search=types.GoogleSearch())]
+                ),
+            )
+            txt = (resp.text or "").strip()
+            if txt:
+                print(f"Verified Panchang fetched via {model_name}.")
+                return f"{month_rule}\n{txt}" if month_rule else txt
+        except Exception as e:
+            print(f"Panchang search note ({model_name}): {e}")
+    return month_rule
 
 
 def generate_content_with_gemini(
@@ -194,23 +215,24 @@ def generate_content_with_gemini(
     date_str: str,
     weekday_mr: str,
     god_name: str,
-    target_chars: int = 11800,
+    target_chars: int = 13500,
     dedication_line: str = "",
     deity_chant: str = "",
     upcoming_festival_note: str = "",
     special_title_hint: str = "",
     rashi_focus: str = "",
+    target_dt: datetime.date | None = None,
 ) -> dict:
     api_key = os.environ["GEMINI_API_KEY"]
     client = genai.Client(api_key=api_key, http_options=types.HttpOptions(timeout=60000))
-    panchang_facts = fetch_verified_panchang(client, date_str, weekday_mr)
+    panchang_facts = fetch_verified_panchang(client, date_str, weekday_mr, target_dt=target_dt)
     strategy_context = load_strategy_notes()
 
     if mode == "long":
         prompt = f"""
 तुम्ही एक अनुभवी वैदिक ज्योतिषी आणि 'भाग्यचक्र' (Bhagya Chakra) YouTube चॅनेलचे स्क्रिप्ट लेखक आहात.
 दिनांक: {date_str} | वार: {weekday_mr} | आजचे विशेष दैवत: {god_name}
-एकूण स्क्रिप्टची लांबी अंदाजे {target_chars} अक्षरे असावी (१५ ते १७ मिनिटांचा सविस्तर, प्रभावी व्हिडिओ).
+एकूण स्क्रिप्टची लांबी अंदाजे {target_chars} अक्षरे असावी (१५ ते १८ मिनिटांचा सविस्तर, प्रभावी व्हिडिओ; किमान १५ मिनिटे पूर्ण झालीच पाहिजेत).
 
 खालील अधिकृत पंचांग माहितीचाच वापर करा (अंदाजे आकडे लिहू नका):
 {panchang_facts}
@@ -224,9 +246,9 @@ def generate_content_with_gemini(
 4. heading आणि highlights मध्ये कोणतेही इमोजी किंवा विशेष चिन्हे वापरू नका.
 
 खालील १५ भागांच्या अचूक JSON फॉरमॅटमध्येच माहिती द्या:
-- Part 1 (id: "intro"): फक्त २० ते २५ सेकंदांचा आटोपशीर हुक (जास्त लांबवू नका) — {date_str} ({weekday_mr}) चा शुभ योग सांगून आजच्या विशेष कोणत्या २ किंवा ३ राशींना मोठा धनलाभ व यश मिळणार आहे ते सुरुवातीलाच सांगा, आणि "उद्याचे राशीभविष्य सर्वात आधी पाहण्यासाठी चॅनेल नक्की सबस्क्राईब करा" असे आवाहन करून मेष ते मीन भविष्य सुरू करा.
+- Part 1 (id: "intro"): फक्त १५ ते २० सेकंदांचा जबरदस्त सस्पेन्स हुक (लांबलचक प्रास्ताविक टाळा!) — थेट आजच्या सर्वात भाग्यवान २-३ राशी किंवा दिवसाचा मोठा इशारा जाहीर करून उत्सुकता निर्माण करा (उदा. "आज या ३ राशींचे नशीब चमकणार, पण या २ राशींनी ही एक चूक टाळावी!"), आणि "उद्याचे राशीभविष्य सर्वात आधी पाहण्यासाठी चॅनेल नक्की सबस्क्राईब करा" असे सांगून मेष ते मीन सुरू करा.
 - Part 2 (id: "panchang"): नेहमीप्रमाणे आटोपशीर (३५-४५ सेकंद, लांबवू नका) — वरील सत्यापित पंचांगानुसार तिथी, नक्षत्र, योग, सूर्योदय-सूर्यास्त, अभिजीत मुहूर्त आणि राहुकाळ.
-- Part 3 ते 14 (id: "rashi_1" ते "rashi_12"): मेष ते मीन १२ राशी — व्हिडिओची वाढवलेली संपूर्ण लांबी फक्त या १२ राशींवरच खर्च करा! प्रत्येक राशी सविस्तर (सुमारे ६५ ते ७५ सेकंद, म्हणजेच प्रत्येक राशीसाठी ८५० ते ९५० अक्षरे) लिहा:
+- Part 3 ते 14 (id: "rashi_1" ते "rashi_12"): मेष ते मीन १२ राशी — व्हिडिओची वाढवलेली संपूर्ण लांबी फक्त या १२ राशींवरच खर्च करा! प्रत्येक राशी सविस्तर (सुमारे ७५ ते ८५ सेकंद, म्हणजेच प्रत्येक राशीसाठी किमान ९५० ते १,०५० अक्षरे) लिहा:
   * प्रत्येक राशीच्या narration मध्ये आधी करिअर, नोकरी-व्यवसाय, आर्थिक स्थिती, आरोग्य व कौटुंबिक/प्रेमजीवन नैसर्गिक ओघवत्या भाषेत सांगा आणि **अगदी शेवटी (त्या राशीचे भविष्य संपतानाच, संपूर्ण व्हिडिओच्या शेवटी नाही!) त्या राशीसाठीचे खास वैयक्तिक मार्गदर्शन (Rashi-specific guidance) आणि १ अचूक विशेष उपाय द्या** — जेणेकरून प्रत्येक राशीचे प्रेक्षक शेवटपर्यंत व्हिडिओ पाहतील.
   * प्रत्येक राशीच्या "highlights" (कार्डवरील ३ मुद्दे) मध्ये नेमके ३ मुद्दे ठेवा: (१) करिअर/आर्थिक मुख्य मुद्दा, (२) आरोग्य/नातेसंबंध/शुभ रंग व अंक, आणि **(३) तिसरा मुद्दा अनिवार्यपणे त्या राशीसाठीचा विशेष उपाय दर्शवणारा असावा** (उदा. "विशेष उपाय: श्री हनुमानजींना लाल फूल अर्पण करा").
   * ६व्या राशीत (कन्या) शेवटी मध्यावर स्पष्टपणे सांगा: "मित्रांनो व्हिडिओला लाईक करा, {dedication_line}, तर कमेंटमध्ये लिहा {deity_chant} आणि नवीन असाल तर सबस्क्राईब जरूर करा".
@@ -254,7 +276,7 @@ JSON फॉरमॅट:
         prompt = f"""
 तुम्ही एक अनुभवी वैदिक ज्योतिषी आणि 'भाग्यचक्र' YouTube चॅनेलचे स्क्रिप्ट लेखक आहात.
 दिनांक: {date_str} पासून येणाऱ्या संपूर्ण ७ दिवसांचे (साप्ताहिक) राशीभविष्य बनवायचे आहे.
-एकूण स्क्रिप्टची लांबी अंदाजे {target_chars} अक्षरे असावी (२५ ते ३०+ मिनिटांचा सविस्तर साप्ताहिक विशेष व्हिडिओ).
+एकूण स्क्रिप्टची लांबी अंदाजे {target_chars} अक्षरे असावी (२० ते २५+ मिनिटांचा सविस्तर साप्ताहिक विशेष व्हिडिओ (किमान २० मिनिटे पूर्ण झालीच पाहिजेत)).
 पंचांग व ग्रहस्थिती संदर्भ: {panchang_facts}
 {strategy_context}
 
@@ -316,14 +338,15 @@ JSON फॉरमॅटमध्ये title, festival_badge ("२०२७ व�
 पंचांग संदर्भ: {panchang_facts}
 {strategy_context}
 
+महत्त्वाचे: स्क्रिप्ट, टायटल किंवा कार्डवर तारीख (Date) अजिबात लिहू किंवा बोलू नका — फक्त '{weekday_mr}' असा वाराचाच उल्लेख करा!
 खालील ३ भागांच्या JSON फॉरमॅटमध्येच पूर्ण मराठीत स्क्रिप्ट द्या (heading/highlights मध्ये इमोजी वापरू नका):
-- Part 1 (id: "hook"): ३ सेकंदात लक्ष वेधणारा हुक — आज {weekday_mr} च्या दिवशी कोणत्या ३ राशींना {god_name} च्या कृपेने धनलाभ व यश मिळेल.
+- Part 1 (id: "hook"): पहिल्या ३ सेकंदांत थेट सस्पेन्स हुक — "आज {weekday_mr} च्या दिवशी या ३ राशींचे नशीब पालटणार आहे, तुमची रास यात आहे का पहा!"
 - Part 2 (id: "rashi_top"): त्या ३ भाग्यवान राशींची नावे, आजचा शुभ अंक, शुभ रंग आणि प्रत्येकी १-१ ओळ.
 - Part 3 (id: "cta"): संपूर्ण १२ राशींचे आजचे भविष्य पाहण्यासाठी खाली दिलेल्या व्हिडिओवर क्लिक करा आणि चॅनेलला सबस्क्राईब करा.
 
 JSON फॉरमॅट:
 {{
-  "title": "{date_str} आज या ३ राशींचे नशीब चमकणार! | {weekday_mr} राशीभविष्य #shorts #marathi",
+  "title": "आज {weekday_mr} या ३ राशींचे नशीब चमकणार! | मराठी राशीभविष्य #shorts #marathi",
   "description": "आजच्या भाग्यवान राशी आणि पंचांग. संपूर्ण १२ राशींचे भविष्य पाहण्यासाठी संबंधित व्हिडिओ पहा. #shorts #marathi #rashibhavishya #bhagyachakra",
   "tags": ["shorts", "आजचे राशीभविष्य", "मराठी राशीभविष्य", "Bhagya Chakra"],
   "parts": [
@@ -331,7 +354,7 @@ JSON फॉरमॅट:
       "id": "hook",
       "rashi_index": 0,
       "heading": "आजच्या ३ भाग्यवान राशी",
-      "highlights": ["{date_str} | {weekday_mr}", "विशेष कृपा: {god_name}"],
+      "highlights": ["{weekday_mr} विशेष", "विशेष कृपा: {god_name}"],
       "narration": "आज {weekday_mr} च्या दिवशी या तीन राशींचे नशीब चमकणार आहे."
     }},
     {{
@@ -351,19 +374,54 @@ JSON फॉरमॅट:
   ]
 }}
 """
+    elif mode == "monthly":
+        prompt = f"""
+तुम्ही 'भाग्यचक्र' YouTube चॅनेलसाठी 'मासिक राशीभविष्य' (३०+ मिनिटांचा सविस्तर व्हिडिओ, अंदाजे {target_chars} अक्षरे) लिहीत आहात.
+संदर्भ दिनांक: {date_str} | पंचांग: {panchang_facts}
+शुद्ध नैसर्गिक मराठीत, सस्पेन्स हुक (१५-२० सेकंद) + या महिन्याचे प्रमुख ग्रहबदल/सण + मेष ते मीन १२ राशी (प्रत्येक राशी किमान २.५ मिनिटे व शेवटी विशेष उपाय, highlights मध्ये ३रा मुद्दा 'विशेष उपाय: ...') + extro अशा १५ भागांत JSON द्या.
+"""
+    elif mode == "mahavideo_2027":
+        prompt = f"""
+तुम्ही 'भाग्यचक्र' YouTube चॅनेलसाठी '२०२७ संपूर्ण वर्ष महा-राशीभविष्य' (३५ ते ४५ मिनिटांचा महाव्हिडिओ, अंदाजे {target_chars} अक्षरे) लिहीत आहात.
+शुद्ध नैसर्गिक मराठीत, १५ भागांच्या JSON फॉरमॅटमध्ये (सस्पेन्स हुक, २०२७ चे मोठे शनी-गुरू-राहू गोचर, मेष ते मीन प्रत्येक राशी सविस्तर ३ मिनिटे व शेवटी विशेष उपाय, highlights मध्ये ३रा मुद्दा 'विशेष उपाय: ...', extro) माहिती द्या.
+"""
+    elif mode == "short_1liner":
+        prompt = f"""
+तुम्ही 'भाग्यचक्र' YouTube चॅनेलसाठी ४५ ते ५५ सेकंदांचा 'एकाच व्हिडिओत १२ राशींचे १-ओळीचे आजचे भविष्य' हा YouTube Short लिहीत आहात.
+दिनांक: {date_str} | वार: {weekday_mr}
+पंचांग संदर्भ: {panchang_facts}
+
+नियम:
+- सुरुवातीला ३ सेकंदांचा हुक (उदा. "{date_str} आजच्या १२ राशींचे भविष्य एकाच मिनिटात पहा!").
+- मेष ते मीन प्रत्येक राशीसाठी नेमकी १ छोटी, प्रभावी मराठी ओळ (७ ते १० शब्दांत, इमोजी नको).
+- शेवटी स्पष्ट CTA: "संपूर्ण सविस्तर राशीभविष्य पाहण्यासाठी खालील लिंकवर क्लिक करा, आणि व्हिडिओला लाईक, शेअर व सबस्क्राईब नक्की करा!"
+
+फक्त खालील JSON फॉरमॅटमध्ये द्या:
+{{
+  "title": "{date_str} आजचे राशीभविष्य एका मिनिटात | १२ राशींचे भविष्य #shorts #marathi",
+  "description": "{date_str} ({weekday_mr}) सर्व १२ राशींचे एका ओळीत भविष्य. संपूर्ण व्हिडिओ पाहण्यासाठी चॅनेलला भेट द्या. #shorts #marathi #rashibhavishya #bhagyachakra",
+  "tags": ["shorts", "आजचे राशीभविष्य", "मराठी राशीभविष्य", "Bhagya Chakra"],
+  "intro_hook": "{date_str} {weekday_mr} आजचे राशीभविष्य एकाच मिनिटात पहा.",
+  "lines": [
+    {{"rashi": "मेष", "text": "आज घाईघाईत निर्णय घेऊ नका, आर्थिक फायदा होईल."}}
+  ],
+  "outro_cta": "संपूर्ण सविस्तर राशीभविष्य पाहण्यासाठी खालील लिंकवर क्लिक करा, लाईक, शेअर आणि सबस्क्राईब नक्की करा."
+}}
+"""
     else:
         prompt = f"""
 तुम्ही 'भाग्यचक्र' YouTube चॅनेलसाठी दुपारचा ३० ते ४० सेकंदांचा YouTube Short लिहीत आहात.
-दिनांक: {date_str} | वार: {weekday_mr} | दैवत: {god_name}
+वार: {weekday_mr} | दैवत: {god_name}
 पंचांग संदर्भ: {panchang_facts}
 {strategy_context}
 
-विषय: आजच्या {weekday_mr} चा खास ज्योतिषीय उपाय, शुभ मुहूर्त आणि आज कोणती चूक टाळावी.
+महत्त्वाचे: स्क्रिप्ट, टायटल किंवा कार्डवर तारीख (Date) अजिबात लिहू किंवा बोलू नका — फक्त '{weekday_mr}' असा वाराचाच उल्लेख करा!
+विषय: पहिल्या ३ सेकंदांत सस्पेन्स हुक ("आज {weekday_mr} ला ही एक चूक अजिबात करू नका!"), त्यानंतर खास ज्योतिषीय उपाय व शुभ संकेत.
 खालील ३ भागांच्या JSON फॉरमॅटमध्येच पूर्ण मराठीत स्क्रिप्ट द्या (heading/highlights मध्ये इमोजी वापरू नका):
 
 JSON फॉरमॅट:
 {{
-  "title": "{weekday_mr} चा हा खास उपाय नक्की करा! | {date_str} ज्योतिष टिप्स #shorts #marathi",
+  "title": "{weekday_mr} ला ही चूक टाळा आणि हा उपाय करा! | ज्योतिष टिप्स #shorts #marathi",
   "description": "{weekday_mr} विशेष ज्योतिषीय माहिती आणि सकारात्मक उपाय. #shorts #marathi #bhagyachakra",
   "tags": ["shorts", "ज्योतिष उपाय", "मराठी सण उत्सव", "Bhagya Chakra"],
   "parts": [
@@ -441,7 +499,7 @@ def _split_text_chunks(text: str, max_len: int = 750) -> list[str]:
 
 
 async def _edge_tts_save(text: str, voice: str, pitch: str, out_mp3: Path) -> None:
-    communicate = edge_tts.Communicate(text, voice, rate="-2%", pitch=pitch)
+    communicate = edge_tts.Communicate(text, voice, rate="+12%", pitch=pitch)
     await communicate.save(str(out_mp3))
 
 
@@ -943,10 +1001,238 @@ def send_telegram_alert(message: str) -> None:
         print(f"Telegram alert skipped/failed: {exc}")
 
 
+
+def send_telegram_photo(photo_path: Path, caption: str) -> None:
+    """Sends a PNG/JPEG image with caption to Telegram using multipart/form-data."""
+    token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+    chat_id = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
+    if not token or not chat_id:
+        print("Telegram photo skipped (missing TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID).")
+        return
+    import urllib.request
+    import uuid
+    boundary = uuid.uuid4().hex
+    parts = []
+    parts.append(f"--{boundary}\r\nContent-Disposition: form-data; name=\"chat_id\"\r\n\r\n{chat_id}\r\n".encode("utf-8"))
+    parts.append(f"--{boundary}\r\nContent-Disposition: form-data; name=\"caption\"\r\n\r\n{caption}\r\n".encode("utf-8"))
+    parts.append(
+        f"--{boundary}\r\nContent-Disposition: form-data; name=\"photo\"; filename=\"{photo_path.name}\"\r\nContent-Type: image/png\r\n\r\n".encode("utf-8")
+        + photo_path.read_bytes()
+        + b"\r\n"
+    )
+    parts.append(f"--{boundary}--\r\n".encode("utf-8"))
+    body = b"".join(parts)
+    req = urllib.request.Request(
+        f"https://api.telegram.org/bot{token}/sendPhoto",
+        data=body,
+        headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=30) as resp:
+        resp.read()
+    print("Telegram photo sent.")
+
+
+def get_latest_long_video_url() -> str:
+    """Returns the latest published/scheduled Long video URL from the user's YouTube channel."""
+    try:
+        creds = Credentials(
+            token=None,
+            refresh_token=os.environ["YOUTUBE_REFRESH_TOKEN"],
+            token_uri="https://oauth2.googleapis.com/token",
+            client_id=os.environ["YOUTUBE_CLIENT_ID"],
+            client_secret=os.environ["YOUTUBE_CLIENT_SECRET"],
+            scopes=["https://www.googleapis.com/auth/youtube.readonly"],
+        )
+        yt = build("youtube", "v3", credentials=creds)
+        ch = yt.channels().list(part="contentDetails", mine=True).execute()
+        uploads = ch["items"][0]["contentDetails"]["relatedPlaylists"]["uploads"]
+        pl = yt.playlistItems().list(part="snippet", playlistId=uploads, maxResults=10).execute()
+        for item in pl.get("items", []):
+            title = item["snippet"]["title"]
+            if "#shorts" not in title.lower():
+                vid = item["snippet"]["resourceId"]["videoId"]
+                return f"https://www.youtube.com/watch?v={vid}"
+    except Exception as e:
+        print(f"Latest video lookup note: {e}")
+    return "https://www.youtube.com/channel/UCJkinxDRxXC-fgwaF3gwdjw"
+
+
+def render_suvichar_post_image(suvichar_text: str, deity_png: Path, out_png: Path, font_path: str) -> None:
+    """Renders 1080x1080 square Marathi Suvichar card matching user's orange/slate reference style."""
+    size = 1080
+    orange = (244, 123, 43, 255)
+    slate = (70, 77, 83, 255)
+    img = Image.new("RGBA", (size, size), orange)
+    draw = ImageDraw.Draw(img)
+
+    # Dark slate rounded inner card
+    draw.rounded_rectangle([72, 72, size - 72, size - 95], radius=58, fill=slate)
+
+    # Weekday deity PNG at top-left
+    if deity_png.exists():
+        deity = Image.open(deity_png).convert("RGBA")
+        db = deity.getbbox()
+        if db:
+            deity = deity.crop(db)
+        deity.thumbnail((270, 270), Image.Resampling.LANCZOS)
+        img.alpha_composite(deity, (95, 76))
+
+    # Header right: भाग्यचक्र (white + black outline) & आजचा सुविचार (orange + black outline)
+    f_brand = ImageFont.truetype(font_path, 96) if font_path else ImageFont.load_default()
+    f_sub = ImageFont.truetype(font_path, 66) if font_path else ImageFont.load_default()
+    draw.text((405, 88), "भाग्यचक्र", fill=(255, 255, 255, 255), stroke_width=6, stroke_fill=(0, 0, 0, 255), font=f_brand)
+    draw.text((400, 206), "आजचा सुविचार", fill=(244, 95, 30, 255), stroke_width=3, stroke_fill=(0, 0, 0, 255), font=f_sub)
+
+    # White horizontal divider line
+    draw.line([(72, 342), (size - 72, 342)], fill=(255, 255, 255, 255), width=5)
+
+    # Centered Marathi Suvichar quote
+    clean_q = clean_marathi_text(suvichar_text).strip("\"'\u201c\u201d ")
+    quoted = f"“{clean_q}”"
+    f_quote = ImageFont.truetype(font_path, 58) if font_path else ImageFont.load_default()
+    lines = wrap_text(draw, quoted, f_quote, size - 210)[:6]
+    total_h = len(lines) * 86
+    cy = 365 + max(20, (570 - total_h) // 2)
+    for line in lines:
+        draw.text((112, cy), line, fill=(255, 255, 255, 255), stroke_width=2, stroke_fill=(15, 18, 22, 255), font=f_quote)
+        cy += 86
+
+    # Bottom orange CTA bar with white glow + bold black text
+    f_cta = ImageFont.truetype(font_path, 50) if font_path else ImageFont.load_default()
+    cta_txt = "please like, share & Subscribe"
+    try:
+        f_eng = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 50)
+    except Exception:
+        f_eng = f_cta
+    tw = draw.textlength(cta_txt, font=f_eng)
+    tx = (size - tw) / 2
+    draw.text((tx, size - 78), cta_txt, fill=(10, 10, 10, 255), stroke_width=4, stroke_fill=(255, 235, 210, 255), font=f_eng)
+
+    img.convert("RGB").save(str(out_png), "PNG", quality=95)
+
+
+def build_1liner_short_video(
+    raw_bg: Path,
+    chakra_png: Path,
+    date_str: str,
+    lines_data: list[dict],
+    seg_durations: list[float],
+    audio_files: list[Path],
+    music_mp3: Path | None,
+    out_mp4: Path,
+    font_path: str,
+) -> None:
+    """Renders 1080x1920 1-liner 12-Rashi Short matching user's Photo 1 layout with line-by-line reveal."""
+    work_dir = out_mp4.parent
+    smooth_bg = work_dir / "bg_1liner.mp4"
+    prepare_smooth_background(raw_bg, smooth_bg, is_vertical=True)
+
+    # Render static header overlay (calendar date badge + भाग्यचक्र आजचे राशीभविष्य)
+    hdr = Image.new("RGBA", (1080, 380), (0, 0, 0, 0))
+    hd = ImageDraw.Draw(hdr)
+    parts = date_str.split()
+    day_num = parts[0] if parts else "1"
+    mon_yr = f"{parts[1]} {parts[2]}" if len(parts) >= 3 else date_str
+
+    # Calendar box top-left
+    hd.rounded_rectangle([38, 42, 200, 225], radius=16, fill=(245, 245, 245, 255), outline=(180, 180, 180, 255), width=3)
+    hd.rounded_rectangle([38, 42, 200, 82], radius=12, fill=(205, 25, 25, 255))
+    f_day = ImageFont.truetype(font_path, 76) if font_path else ImageFont.load_default()
+    f_mon = ImageFont.truetype(font_path, 22) if font_path else ImageFont.load_default()
+    hd.text((119 - hd.textlength(day_num, font=f_day) / 2, 86), day_num, fill=(20, 20, 20, 255), font=f_day)
+    hd.text((119 - hd.textlength(mon_yr, font=f_mon) / 2, 182), mon_yr, fill=(40, 40, 40, 255), font=f_mon)
+
+    # Title next to calendar
+    f_t1 = ImageFont.truetype(font_path, 62) if font_path else ImageFont.load_default()
+    f_t2 = ImageFont.truetype(font_path, 52) if font_path else ImageFont.load_default()
+    hd.text((225, 48), "भाग्यचक्र", fill=(255, 232, 130, 255), stroke_width=4, stroke_fill=(15, 10, 5, 255), font=f_t1)
+    hd.text((225, 128), "आजचे राशीभविष्य", fill=(255, 255, 255, 255), stroke_width=4, stroke_fill=(15, 10, 5, 255), font=f_t2)
+    hdr_path = work_dir / "1liner_hdr.png"
+    hdr.save(str(hdr_path), "PNG")
+
+    # Render 12 individual Rashi line PNGs (1000x110 each) positioned sequentially
+    f_rashi = ImageFont.truetype(font_path, 35) if font_path else ImageFont.load_default()
+    f_line = ImageFont.truetype(font_path, 33) if font_path else ImageFont.load_default()
+    line_layers = []
+    start_times = []
+    cur_t = seg_durations[0]  # after intro_hook
+    for i, item in enumerate(lines_data[:12]):
+        lim = Image.new("RGBA", (1010, 105), (0, 0, 0, 0))
+        ld = ImageDraw.Draw(lim)
+        r_name = clean_marathi_text(item.get("rashi", "")) + ":"
+        r_txt = clean_marathi_text(item.get("text", ""))
+        ld.polygon([(12, 18), (28, 28), (12, 38)], fill=(255, 185, 40, 255))
+        ld.text((40, 8), r_name, fill=(255, 215, 65, 255), stroke_width=2, stroke_fill=(10, 8, 5, 255), font=f_rashi)
+        rw = int(ld.textlength(r_name, font=f_rashi)) + 52
+        wrapped = wrap_text(ld, r_txt, f_line, 1000 - rw)[:2]
+        ly = 10
+        for wi, wl in enumerate(wrapped):
+            lx = rw if wi == 0 else 40
+            ld.text((lx, ly), wl, fill=(255, 255, 255, 255), stroke_width=2, stroke_fill=(10, 8, 5, 255), font=f_line)
+            ly += 42
+        lpath = work_dir / f"1liner_r_{i:02d}.png"
+        lim.save(str(lpath), "PNG")
+        line_layers.append(lpath)
+        start_times.append(cur_t)
+        cur_t += seg_durations[1 + i] if (1 + i) < len(seg_durations) else 3.0
+
+    # Concat all segment audios into one voice track
+    aconcat = work_dir / "1liner_aconcat.txt"
+    with open(aconcat, "w", encoding="utf-8") as af:
+        for ap in audio_files:
+            af.write(f"file '{ap.resolve()}'\n")
+    voice_mp3 = work_dir / "1liner_voice.mp3"
+    subprocess.run([FFMPEG_EXE, "-y", "-f", "concat", "-safe", "0", "-i", str(aconcat), "-c", "copy", str(voice_mp3)], check=True)
+    total_dur = sum(seg_durations)
+
+    # Assemble single 1080x1920 Short with line-by-line overlay + rotating chakra + subscribe pill
+    inputs = [
+        "-stream_loop", "-1", "-i", str(smooth_bg),
+        "-loop", "1", "-i", str(chakra_png),
+        "-loop", "1", "-i", str(hdr_path),
+    ]
+    fc = (
+        "[1:v]scale=360:360,rotate=2*PI*t/22:c=none:ow=360:oh=360[chk];"
+        "[0:v][chk]overlay=W-w-20:20[bg1];"
+        "[bg1][2:v]overlay=0:0[bg2];"
+    )
+    last_v = "bg2"
+    next_idx = 3
+    for i, (lpath, st) in enumerate(zip(line_layers, start_times)):
+        inputs.extend(["-loop", "1", "-i", str(lpath)])
+        y_pos = 310 + i * 112
+        out_l = f"bl{i}"
+        fc += (
+            f"[{next_idx}:v]format=rgba,fade=t=in:st={st:.2f}:d=0.35:alpha=1[ln{i}];"
+            f"[{last_v}][ln{i}]overlay=35:{y_pos}:enable='gte(t,{st:.2f})'[{out_l}];"
+        )
+        last_v = out_l
+        next_idx += 1
+
+    if CTA_PILL_GIF.exists():
+        inputs.extend(["-ignore_loop", "0", "-i", str(CTA_PILL_GIF)])
+        fc += f"[{next_idx}:v]scale=720:-1,format=rgba[cta];[{last_v}][cta]overlay=(W-w)/2:1730[vout]"
+        next_idx += 1
+    else:
+        fc += f"[{last_v}]null[vout]"
+
+    raw_vid = work_dir / "1liner_raw.mp4"
+    subprocess.run([
+        FFMPEG_EXE, "-y", *inputs, "-i", str(voice_mp3),
+        "-filter_complex", fc,
+        "-map", "[vout]", "-map", f"{next_idx}:a",
+        "-c:v", "libx264", "-preset", "ultrafast", "-crf", "23", "-pix_fmt", "yuv420p",
+        "-c:a", "aac", "-b:a", "192k", "-r", "24", "-threads", "0",
+        "-t", f"{total_dur:.2f}", str(raw_vid),
+    ], check=True)
+    assemble_with_music([raw_vid], music_mp3, out_mp4)
+
+
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--mode", choices=["long", "weekly", "festival", "festival_auto", "annual_2027", "short_morning", "short_afternoon"], required=True)
-    parser.add_argument("--target-chars", type=int, default=11800)
+    parser.add_argument("--mode", choices=["long", "weekly", "monthly", "festival", "festival_auto", "annual_2027", "mahavideo_2027", "short_morning", "short_afternoon", "short_1liner", "suvichar_post"], required=True)
+    parser.add_argument("--target-chars", type=int, default=13500)
     parser.add_argument("--publish-hour-ist", type=int, default=None)
     parser.add_argument("--publish-minute-ist", type=int, default=30)
     parser.add_argument("--festival-name", type=str, default="")
@@ -986,6 +1272,34 @@ def main():
         f"📅 {date_str} ({weekday_mr})\n"
         f"⏳ व्हिडिओ तयार होत आहे..."
     )
+    if args.mode == "suvichar_post":
+        api_key = os.environ["GEMINI_API_KEY"]
+        client = genai.Client(api_key=api_key, http_options=types.HttpOptions(timeout=60000))
+        s_prompt = (
+            f"आज {date_str} ({weekday_mr}) साठी 'भाग्यचक्र' चॅनेलवर पोस्ट करण्यासाठी १ अत्यंत सुंदर, प्रेरणादायी आणि सकारात्मक शुद्ध मराठी सुविचार लिहा (१२ ते २२ शब्दांत). "
+            f"JSON द्या: {{\"suvichar\": \"...\", \"tags\": [\"#मराठीसुविचार\", \"#आजचासुविचार\", \"#भाग्यचक्र\", \"#राशीभविष्य\"]}}"
+        )
+        s_resp = client.models.generate_content(model="gemini-3.8-flash", contents=s_prompt, config={"response_mime_type": "application/json"})
+        s_data = json.loads(s_resp.text)
+        suvichar_txt = s_data.get("suvichar", "प्रयत्न प्रामाणिक असतील तर नशीबही नक्की साथ देते.")
+        work_dir = Path("build_tmp")
+        work_dir.mkdir(exist_ok=True)
+        out_img = work_dir / "suvichar_post.png"
+        render_suvichar_post_image(suvichar_txt, deity_png, out_img, font_path)
+        latest_url = get_latest_long_video_url()
+        tags_str = " ".join(s_data.get("tags", ["#मराठीसुविचार", "#आजचासुविचार", "#भाग्यचक्र"]))
+        caption = (
+            f"✨ आजचा मराठी सुविचार ({date_str} | {weekday_mr})\n\n"
+            f"“{suvichar_txt}”\n\n"
+            f"🔮 आजचे संपूर्ण १२ राशींचे भविष्य पाहण्यासाठी खालील लिंकवर क्लिक करा:\n"
+            f"👉 {latest_url}\n\n"
+            f"{tags_str} #आजचेराशीभविष्य"
+        )
+        if not args.dry_run:
+            send_telegram_photo(out_img, caption)
+        print("Suvichar post complete!")
+        return
+
     upcoming_fest = get_upcoming_festival(target_date.date(), min_days=1, max_days=3)
     upcoming_festival_note = (
         f"तसेच प्रेक्षकांना सांगा की लवकरच '{upcoming_fest['name']}' निमित्त खास विशेष व्हिडिओ आपल्या चॅनेलवर येत आहे, तो चुकू नये म्हणून आत्ताच सबस्क्राईब करा"
@@ -998,10 +1312,36 @@ def main():
         upcoming_festival_note=upcoming_festival_note,
         special_title_hint=special_title_hint,
         rashi_focus=args.rashi_name.strip(),
+        target_dt=target_date.date(),
     )
 
     work_dir = Path("build_tmp")
     work_dir.mkdir(exist_ok=True)
+    if args.mode == "short_1liner":
+        audio_files = []
+        seg_durations = []
+        hook_mp3 = work_dir / "1l_hook.mp3"
+        seg_durations.append(generate_segment_audio(data["intro_hook"], gemini_voice, edge_voice, hook_mp3))
+        audio_files.append(hook_mp3)
+        for li, item in enumerate(data.get("lines", [])[:12]):
+            lmp3 = work_dir / f"1l_r_{li:02d}.mp3"
+            seg_durations.append(generate_segment_audio(f"{item['rashi']} राशी. {item['text']}", gemini_voice, edge_voice, lmp3))
+            audio_files.append(lmp3)
+        cta_mp3 = work_dir / "1l_cta.mp3"
+        seg_durations.append(generate_segment_audio(data["outro_cta"], gemini_voice, edge_voice, cta_mp3))
+        audio_files.append(cta_mp3)
+        final_mp4 = work_dir / "final_short_1liner.mp4"
+        build_1liner_short_video(raw_bg, chakra_png, date_str, data.get("lines", []), seg_durations, audio_files, music_mp3, final_mp4, font_path)
+        if args.dry_run:
+            print(f"Dry run 1liner complete: {final_mp4}")
+            return
+        publish_at_utc = compute_publish_at_utc(args.publish_hour_ist, args.publish_minute_ist)
+        video_id = upload_to_youtube(final_mp4, None, data["title"], data["description"], data.get("tags", []), publish_at_utc)
+        yt_url = f"https://www.youtube.com/watch?v={video_id}"
+        send_telegram_alert(f"✅ भाग्यचक्र (short_1liner) अपलोड झाला!\n📅 {date_str}\n🔗 {yt_url}")
+        return
+
+
     smooth_bg = work_dir / "bg_smooth.mp4"
     prepare_smooth_background(raw_bg, smooth_bg, is_vertical)
 
@@ -1045,7 +1385,7 @@ def main():
     assemble_with_music(segment_videos, music_mp3, final_mp4)
 
     thumb_path = None
-    if args.mode in ("long", "weekly", "festival", "festival_auto", "annual_2027"):
+    if args.mode in ("long", "weekly", "monthly", "festival", "festival_auto", "annual_2027", "mahavideo_2027"):
         thumb_path = work_dir / "thumbnail.png"
         render_marathi_thumbnail(
             date_str,
