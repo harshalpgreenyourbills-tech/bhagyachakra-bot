@@ -1279,8 +1279,29 @@ def main():
             f"आज {date_str} ({weekday_mr}) साठी 'भाग्यचक्र' चॅनेलवर पोस्ट करण्यासाठी १ अत्यंत सुंदर, प्रेरणादायी आणि सकारात्मक शुद्ध मराठी सुविचार लिहा (१२ ते २२ शब्दांत). "
             f"JSON द्या: {{\"suvichar\": \"...\", \"tags\": [\"#मराठीसुविचार\", \"#आजचासुविचार\", \"#भाग्यचक्र\", \"#राशीभविष्य\"]}}"
         )
-        s_resp = client.models.generate_content(model="gemini-3.8-flash", contents=s_prompt, config={"response_mime_type": "application/json"})
-        s_data = json.loads(s_resp.text)
+        s_data = None
+        for m_name in ("gemini-3.8-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-2.5-flash"):
+            for att in range(2):
+                try:
+                    s_resp = client.models.generate_content(model=m_name, contents=s_prompt, config={"response_mime_type": "application/json"})
+                    s_data = json.loads(s_resp.text)
+                    break
+                except Exception as se:
+                    print(f"Suvichar model {m_name} attempt {att+1} failed: {se}")
+                    time.sleep(2)
+            if s_data:
+                break
+        if not s_data:
+            fallback_quotes = [
+                "प्रयत्न प्रामाणिक असतील तर नशीबही नक्की साथ देते.",
+                "चांगल्या विचारांनी दिवसाची सुरुवात केली तर प्रत्येक काम सोपे होते.",
+                "संयम आणि सातत्य हीच खऱ्या यशाची गुरुकिल्ली आहे.",
+                "मन शांत असेल तर कठीण प्रसंगातूनही योग्य मार्ग नक्की दिसतो.",
+                "वेळेचा आदर करा, वेळ नक्कीच तुमचा आदर करेल.",
+                "सकारात्मक विचार आणि प्रामाणिक कर्म कधीच वाया जात नाहीत.",
+                "आत्मविश्वास सोबतीला असेल तर कोणतेही ध्येय कठीण नसते.",
+            ]
+            s_data = {"suvichar": fallback_quotes[target_date.day % len(fallback_quotes)], "tags": ["#मराठीसुविचार", "#आजचासुविचार", "#भाग्यचक्र"]}
         suvichar_txt = s_data.get("suvichar", "प्रयत्न प्रामाणिक असतील तर नशीबही नक्की साथ देते.")
         work_dir = Path("build_tmp")
         work_dir.mkdir(exist_ok=True)
