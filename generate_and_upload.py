@@ -116,7 +116,7 @@ def find_devanagari_font() -> str:
 
 def get_target_date(mode: str) -> datetime.datetime:
     now_ist = datetime.datetime.now(IST)
-    if mode == "long":
+    if mode in ("long", "short_1liner", "suvichar_post"):
         return now_ist + datetime.timedelta(days=1)
     return now_ist
 
@@ -743,17 +743,31 @@ def render_marathi_thumbnail(
 
 
 def prepare_smooth_background(raw_bg: Path, smooth_bg: Path, is_vertical: bool) -> None:
-    """Creates a slowed (1.45x) low-RAM smooth fade-in/fade-out loop of celestial.mp4."""
+    """Creates a slowed (1.45x) smooth background loop; falls back to Ken Burns photo-to-video if needed."""
     width, height = (1080, 1920) if is_vertical else (1920, 1080)
+    if raw_bg and raw_bg.exists():
+        res = subprocess.run(
+            [
+                FFMPEG_EXE, "-y", "-t", "90", "-i", str(raw_bg),
+                "-vf",
+                f"scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height},setsar=1,"
+                f"setpts=1.45*PTS,fade=t=in:st=0:d=2.5,fade=t=out:st=127.5:d=2.5",
+                "-an",
+                "-c:v", "libx264", "-preset", "ultrafast", "-crf", "24", "-pix_fmt", "yuv420p", "-r", "24",
+                str(smooth_bg),
+            ]
+        )
+        if res.returncode == 0 and smooth_bg.exists():
+            return
+
+    # Fallback: Photo-to-Video Ken Burns slow zoom from thumbnail templates
+    photo_candidates = sorted((ASSETS_DIR / "thumbnail_templates").glob("*.*"))
+    photo_bg = random.choice(photo_candidates)
     subprocess.run(
         [
-            FFMPEG_EXE, "-y", "-t", "90", "-i", str(raw_bg),
-            "-vf",
-            f"scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height},setsar=1,"
-            f"setpts=1.45*PTS,fade=t=in:st=0:d=2.5,fade=t=out:st=127.5:d=2.5",
-            "-an",
-            "-c:v", "libx264", "-preset", "ultrafast", "-crf", "24", "-pix_fmt", "yuv420p", "-r", "24",
-            str(smooth_bg),
+            FFMPEG_EXE, "-y", "-loop", "1", "-i", str(photo_bg), "-t", "30",
+            "-vf", f"scale={width*2}:{height*2}:force_original_aspect_ratio=increase,crop={width*2}:{height*2},zoompan=z='min(zoom+0.001,1.15)':d=720:s={width}x{height}:fps=24",
+            "-an", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "24", "-pix_fmt", "yuv420p", str(smooth_bg),
         ],
         check=True,
     )
@@ -1079,10 +1093,10 @@ def render_suvichar_post_image(suvichar_text: str, deity_png: Path, out_png: Pat
         img.alpha_composite(deity, (95, 76))
 
     # Header right: भाग्यचक्र (white + black outline) & आजचा सुविचार (orange + black outline)
-    f_brand = ImageFont.truetype(font_path, 96) if font_path else ImageFont.load_default()
-    f_sub = ImageFont.truetype(font_path, 66) if font_path else ImageFont.load_default()
-    draw.text((405, 88), "भाग्यचक्र", fill=(255, 255, 255, 255), stroke_width=6, stroke_fill=(0, 0, 0, 255), font=f_brand)
-    draw.text((400, 206), "आजचा सुविचार", fill=(244, 95, 30, 255), stroke_width=3, stroke_fill=(0, 0, 0, 255), font=f_sub)
+    f_brand = ImageFont.truetype(font_path, 112) if font_path else ImageFont.load_default()
+    f_sub = ImageFont.truetype(font_path, 76) if font_path else ImageFont.load_default()
+    draw.text((395, 76), "भाग्यचक्र", fill=(255, 255, 255, 255), stroke_width=7, stroke_fill=(0, 0, 0, 255), font=f_brand)
+    draw.text((390, 206), "आजचा सुविचार", fill=(244, 95, 30, 255), stroke_width=4, stroke_fill=(0, 0, 0, 255), font=f_sub)
 
     # White horizontal divider line
     draw.line([(72, 342), (size - 72, 342)], fill=(255, 255, 255, 255), width=5)
@@ -1097,6 +1111,22 @@ def render_suvichar_post_image(suvichar_text: str, deity_png: Path, out_png: Pat
     for line in lines:
         draw.text((112, cy), line, fill=(255, 255, 255, 255), stroke_width=2, stroke_fill=(15, 18, 22, 255), font=f_quote)
         cy += 86
+
+    # Render color emojis cleanly below/beside the quote if NotoColorEmoji is installed
+    emoji_font_path = "/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf"
+    if os.path.exists(emoji_font_path):
+        try:
+            ef = ImageFont.truetype(emoji_font_path, 109)
+            em_canvas = Image.new("RGBA", (520, 160), (0, 0, 0, 0))
+            ed = ImageDraw.Draw(em_canvas)
+            ed.text((10, 10), "✨ 🙏", font=ef, embedded_color=True)
+            eb = em_canvas.getbbox()
+            if eb:
+                em_crop = em_canvas.crop(eb)
+                em_crop.thumbnail((220, 72), Image.Resampling.LANCZOS)
+                img.alpha_composite(em_crop, (115, min(cy + 14, size - 190)))
+        except Exception:
+            pass
 
     # Bottom orange CTA bar with white glow + bold black text
     f_cta = ImageFont.truetype(font_path, 50) if font_path else ImageFont.load_default()
@@ -1152,8 +1182,8 @@ def build_1liner_short_video(
     hdr.save(str(hdr_path), "PNG")
 
     # Render 12 individual Rashi line PNGs (1000x110 each) positioned sequentially
-    f_rashi = ImageFont.truetype(font_path, 35) if font_path else ImageFont.load_default()
-    f_line = ImageFont.truetype(font_path, 33) if font_path else ImageFont.load_default()
+    f_rashi = ImageFont.truetype(font_path, 40) if font_path else ImageFont.load_default()
+    f_line = ImageFont.truetype(font_path, 38) if font_path else ImageFont.load_default()
     line_layers = []
     start_times = []
     cur_t = seg_durations[0]  # after intro_hook
@@ -1201,7 +1231,7 @@ def build_1liner_short_video(
     next_idx = 3
     for i, (lpath, st) in enumerate(zip(line_layers, start_times)):
         inputs.extend(["-loop", "1", "-i", str(lpath)])
-        y_pos = 310 + i * 112
+        y_pos = 268 + i * 116
         out_l = f"bl{i}"
         fc += (
             f"[{next_idx}:v]format=rgba,fade=t=in:st={st:.2f}:d=0.35:alpha=1[ln{i}];"
@@ -1310,7 +1340,7 @@ def main():
         latest_url = get_latest_long_video_url()
         tags_str = " ".join(s_data.get("tags", ["#मराठीसुविचार", "#आजचासुविचार", "#भाग्यचक्र"]))
         caption = (
-            f"✨ आजचा मराठी सुविचार ({date_str} | {weekday_mr})\n\n"
+            f"✨ आजचा मराठी सुविचार\n\n"
             f"“{suvichar_txt}”\n\n"
             f"🔮 आजचे संपूर्ण १२ राशींचे भविष्य पाहण्यासाठी खालील लिंकवर क्लिक करा:\n"
             f"👉 {latest_url}\n\n"

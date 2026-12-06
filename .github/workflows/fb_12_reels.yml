@@ -32,3 +32,12 @@ jobs:
           name: fb-12-rashi-reels
           path: 12_rashi_reels_*.zip
           retention-days: 7
+      - name: Notify Telegram on Failure or Cancel
+        if: failure() || cancelled()
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          if [ -n "$TELEGRAM_BOT_TOKEN" ] && [ -n "$TELEGRAM_CHAT_ID" ]; then
+            curl -s -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" -d chat_id="${TELEGRAM_CHAT_ID}" --data-urlencode "text=❌ भाग्यचक्र (FB 12 Reels) GitHub Workflow फेल किंवा रद्द झाला. कृपया Actions Logs तपासा."
+          fi

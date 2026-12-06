@@ -82,7 +82,7 @@ def fetch_pixabay_celestial_videos(out_dir: Path, count: int = 4) -> list[Path]:
         try:
             q = urllib.parse.quote("galaxy stars space nebula")
             url = f"https://pixabay.com/api/videos/?key={api_key}&q={q}&per_page=10"
-            req = urllib.request.Request(url, headers={"User-Agent": "BhagyaChakraBot/1.0"})
+            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"})
             with urllib.request.urlopen(req, timeout=20) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
             hits = data.get("hits", [])
@@ -100,6 +100,13 @@ def fetch_pixabay_celestial_videos(out_dir: Path, count: int = 4) -> list[Path]:
             print(f"Pixabay video fetch note: {e}")
     if not downloaded:
         downloaded = sorted((ASSETS_DIR / "backgrounds").glob("*.mp4"))
+    if not downloaded:
+        # Photo-to-Video fallback if no video background is available
+        tpls = sorted((ASSETS_DIR / "thumbnail_templates").glob("*.*"))
+        if tpls:
+            fb_vid = out_dir / "photo_fallback_bg.mp4"
+            subprocess.run([FFMPEG_EXE, "-y", "-loop", "1", "-i", str(random.choice(tpls)), "-t", "35", "-vf", "scale=2160:3840:force_original_aspect_ratio=increase,crop=2160:3840,zoompan=z='min(zoom+0.001,1.15)':d=840:s=1080x1920:fps=24", "-an", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", str(fb_vid)], check=True)
+            downloaded = [fb_vid]
     return downloaded
 
 
@@ -111,7 +118,7 @@ def fetch_rashi_icon(rashi_idx: int, query: str, out_dir: Path) -> Path:
         try:
             q = urllib.parse.quote(query)
             url = f"https://pixabay.com/api/?key={api_key}&q={q}&image_type=illustration&per_page=3"
-            req = urllib.request.Request(url, headers={"User-Agent": "BhagyaChakraBot/1.0"})
+            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"})
             with urllib.request.urlopen(req, timeout=15) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
             hits = data.get("hits", [])
@@ -223,7 +230,16 @@ def main():
 JSON परत करा:
 {{"reels": [{{"rashi": "मेष", "good_point": "...", "alert": "...", "tip": "...", "narration": "..."}}]}}
 """
-    resp = client.models.generate_content(model="gemini-3.8-flash", contents=prompt, config={"response_mime_type": "application/json"})
+    resp = None
+    for m_name in ("gemini-3.8-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-2.5-flash"):
+        try:
+            resp = client.models.generate_content(model=m_name, contents=prompt, config={"response_mime_type": "application/json"})
+            if resp and resp.text:
+                break
+        except Exception as fe:
+            print(f"FB Reels model {m_name} failed: {fe}")
+    if not resp or not resp.text:
+        raise RuntimeError("All Gemini text models failed for FB 12 Reels")
     reels = json.loads(resp.text).get("reels", [])
 
     work_dir = Path("fb_reels_out")
