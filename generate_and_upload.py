@@ -971,7 +971,7 @@ def main():
     god_name, deity_filename = GOD_NAME_MAPPING[weekday_idx]
     dedication_line, deity_chant = WEEKDAY_DEVOTION_MAPPING[weekday_idx]
     gemini_voice, edge_voice = pick_voice(args.mode, target_date)
-    is_vertical = args.mode != "long"
+    is_vertical = args.mode in ("short_morning", "short_afternoon")
     font_path = find_devanagari_font()
 
     raw_bg = pick_background_video()
