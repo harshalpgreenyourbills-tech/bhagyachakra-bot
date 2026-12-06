@@ -5,14 +5,14 @@ import os
 import random
 import subprocess
 import sys
+import time
 import urllib.parse
-import urllib.request
-import zipfile
 from pathlib import Path
 
 import edge_tts
 import imageio_ffmpeg
 import pytz
+import requests
 from google import genai
 from mutagen.mp3 import MP3
 from PIL import Image, ImageDraw, ImageFont
@@ -46,6 +46,10 @@ ZODIAC_FILES = [
     "05_singh.png", "06_kanya.png", "07_tula.png", "08_vrishchik.png",
     "09_dhanu.png", "10_makar.png", "11_kumbh.png", "12_meen.png",
 ]
+BROWSER_HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+    "Accept": "application/json,text/html,*/*",
+}
 
 
 def find_devanagari_font() -> str:
@@ -63,29 +67,56 @@ def send_telegram_alert(message: str) -> None:
     token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
     chat_id = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
     if not token or not chat_id:
+        print("Telegram alert skipped (missing token/chat_id).")
         return
     try:
-        url = f"https://api.telegram.org/bot{token}/sendMessage"
-        payload = urllib.parse.urlencode({"chat_id": chat_id, "text": message}).encode("utf-8")
-        req = urllib.request.Request(url, data=payload, method="POST")
-        with urllib.request.urlopen(req, timeout=15) as resp:
-            resp.read()
+        r = requests.post(
+            f"https://api.telegram.org/bot{token}/sendMessage",
+            data={"chat_id": chat_id, "text": message},
+            timeout=20,
+        )
+        if not r.ok:
+            print(f"Telegram alert note ({r.status_code}): {r.text[:200]}")
     except Exception as exc:
         print(f"Telegram alert note: {exc}")
 
 
+def send_telegram_video(video_path: Path, caption: str) -> None:
+    """Sends a video directly to Telegram group via sendVideo (0 MB GitHub storage)."""
+    token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+    chat_id = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
+    if not token or not chat_id:
+        print("Telegram video skipped (missing token/chat_id).")
+        return
+    for attempt in range(2):
+        try:
+            with open(video_path, "rb") as vf:
+                r = requests.post(
+                    f"https://api.telegram.org/bot{token}/sendVideo",
+                    data={"chat_id": chat_id, "caption": caption, "supports_streaming": "true"},
+                    files={"video": (video_path.name, vf, "video/mp4")},
+                    timeout=90,
+                )
+            if r.ok:
+                print(f"Sent to Telegram: {video_path.name}")
+                return
+            print(f"Telegram sendVideo attempt {attempt + 1} failed ({r.status_code}): {r.text[:200]}")
+        except Exception as exc:
+            print(f"Telegram sendVideo attempt {attempt + 1} note: {exc}")
+        time.sleep(8)
+
+
 def fetch_pixabay_celestial_videos(out_dir: Path, count: int = 4) -> list[Path]:
-    """Fetches celestial/galaxy stock clips from Pixabay API; falls back to local assets if key missing."""
+    """Fetches celestial/galaxy stock clips from Pixabay API via requests; falls back to local assets or photo Ken Burns."""
     api_key = os.environ.get("PIXABAY_API_KEY", "").strip()
     downloaded = []
     if api_key:
         try:
             q = urllib.parse.quote("galaxy stars space nebula")
             url = f"https://pixabay.com/api/videos/?key={api_key}&q={q}&per_page=10"
-            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"})
-            with urllib.request.urlopen(req, timeout=20) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
-            hits = data.get("hits", [])
+            resp = requests.get(url, headers=BROWSER_HEADERS, timeout=20)
+            resp.raise_for_status()
+            hits = resp.json().get("hits", [])
             random.shuffle(hits)
             for idx, hit in enumerate(hits[:count]):
                 vids = hit.get("videos", {})
@@ -93,7 +124,9 @@ def fetch_pixabay_celestial_videos(out_dir: Path, count: int = 4) -> list[Path]:
                 if not vurl:
                     continue
                 dest = out_dir / f"pixabay_bg_{idx}.mp4"
-                urllib.request.urlretrieve(vurl, dest)
+                vresp = requests.get(vurl, headers=BROWSER_HEADERS, timeout=45)
+                vresp.raise_for_status()
+                dest.write_bytes(vresp.content)
                 downloaded.append(dest)
                 print(f"Downloaded Pixabay clip: {dest.name}")
         except Exception as e:
@@ -101,30 +134,36 @@ def fetch_pixabay_celestial_videos(out_dir: Path, count: int = 4) -> list[Path]:
     if not downloaded:
         downloaded = sorted((ASSETS_DIR / "backgrounds").glob("*.mp4"))
     if not downloaded:
-        # Photo-to-Video fallback if no video background is available
         tpls = sorted((ASSETS_DIR / "thumbnail_templates").glob("*.*"))
         if tpls:
             fb_vid = out_dir / "photo_fallback_bg.mp4"
-            subprocess.run([FFMPEG_EXE, "-y", "-loop", "1", "-i", str(random.choice(tpls)), "-t", "35", "-vf", "scale=2160:3840:force_original_aspect_ratio=increase,crop=2160:3840,zoompan=z='min(zoom+0.001,1.15)':d=840:s=1080x1920:fps=24", "-an", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", str(fb_vid)], check=True)
+            subprocess.run(
+                [
+                    FFMPEG_EXE, "-y", "-loop", "1", "-i", str(random.choice(tpls)), "-t", "35",
+                    "-vf", "scale=2160:3840:force_original_aspect_ratio=increase,crop=2160:3840,zoompan=z='min(zoom+0.001,1.15)':d=840:s=1080x1920:fps=24",
+                    "-an", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", str(fb_vid),
+                ],
+                check=True,
+            )
             downloaded = [fb_vid]
     return downloaded
 
 
 def fetch_rashi_icon(rashi_idx: int, query: str, out_dir: Path) -> Path:
-    """Optionally fetches a stock illustration via Pixabay Image API / HF, with safe fallback to assets/zodiac."""
     fallback = ASSETS_DIR / "zodiac" / ZODIAC_FILES[rashi_idx]
     api_key = os.environ.get("PIXABAY_API_KEY", "").strip()
     if api_key:
         try:
             q = urllib.parse.quote(query)
             url = f"https://pixabay.com/api/?key={api_key}&q={q}&image_type=illustration&per_page=3"
-            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"})
-            with urllib.request.urlopen(req, timeout=15) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
-            hits = data.get("hits", [])
+            resp = requests.get(url, headers=BROWSER_HEADERS, timeout=15)
+            resp.raise_for_status()
+            hits = resp.json().get("hits", [])
             if hits and hits[0].get("webformatURL"):
                 dest = out_dir / f"stock_rashi_{rashi_idx:02d}.jpg"
-                urllib.request.urlretrieve(hits[0]["webformatURL"], dest)
+                iresp = requests.get(hits[0]["webformatURL"], headers=BROWSER_HEADERS, timeout=20)
+                iresp.raise_for_status()
+                dest.write_bytes(iresp.content)
                 return dest
         except Exception:
             pass
@@ -249,7 +288,6 @@ JSON परत करा:
     music_mp3 = music_files[target_dt.day % len(music_files)] if music_files else None
     font_path = find_devanagari_font()
 
-    mp4_list = []
     for idx, item in enumerate(reels[:12]):
         r_name, r_query = RASHI_NAMES[idx]
         mp3_p = work_dir / f"r_{idx:02d}.mp3"
@@ -260,19 +298,16 @@ JSON परत करा:
         r_icon = fetch_rashi_icon(idx, r_query, work_dir)
         bg = bg_clips[idx % len(bg_clips)]
         build_single_reel(bg, r_icon, png_p, mp3_p, music_mp3, dur, out_p)
-        mp4_list.append(out_p)
         print(f"Built Reel {idx + 1}/12: {out_p.name}")
+        cap = (
+            f"🔮 {r_name} राशी | {date_str} ({weekday_mr})\n"
+            f"✨ {item['good_point']}\n"
+            f"#राशीभविष्य #{r_name}राशी #भाग्यचक्र #मराठीरील्स"
+        )
+        send_telegram_video(out_p, cap)
+        time.sleep(2.5)
 
-    zip_path = Path(f"12_rashi_reels_{target_dt.strftime('%Y-%m-%d')}.zip")
-    with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
-        for mp4 in mp4_list:
-            zf.write(mp4, mp4.name)
-
-    run_url = f"https://github.com/{os.environ.get('GITHUB_REPOSITORY', '')}/actions/runs/{os.environ.get('GITHUB_RUN_ID', '')}"
-    send_telegram_alert(
-        f"✅ उद्याच्या ({date_str}) १२ राशींचे FB Reels तयार आहेत!\n"
-        f"📥 खालील GitHub Run पेजवर जाऊन खाली 'Artifacts' मधून ZIP डाउनलोड करा:\n{run_url}"
-    )
+    send_telegram_alert(f"✅ उद्याच्या ({date_str}) सर्व १२ राशींचे FB Reels पाठवले आहेत! (0 MB GitHub Storage)")
 
 
 if __name__ == "__main__":
