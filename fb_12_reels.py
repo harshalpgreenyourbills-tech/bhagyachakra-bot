@@ -1,3 +1,4 @@
+import argparse
 import asyncio
 import datetime
 import json
@@ -105,7 +106,7 @@ def prepare_reel_backgrounds(work_dir: Path) -> list[Path]:
         res = subprocess.run(
             [
                 FFMPEG_EXE, "-y", "-t", "40", "-i", str(src),
-                "-vf", "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1,eq=brightness=-0.04",
+                "-vf", "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1,eq=brightness=-0.05",
                 "-an", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "24", "-pix_fmt", "yuv420p", "-r", "24",
                 str(out_p),
             ],
@@ -160,67 +161,81 @@ def wrap_text(draw: ImageDraw.ImageDraw, text: str, font, max_w: int) -> list[st
     return lines
 
 
+def render_hook_card(rashi: str, date_str: str, hook_text: str, out_png: Path, font_path: str) -> None:
+    """Renders bold lower-middle card during the initial hook so screen is never empty."""
+    img = Image.new("RGBA", (960, 420), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    d.rounded_rectangle([0, 0, 959, 419], radius=34, fill=(10, 14, 35, 220), outline=(255, 215, 75, 250), width=5)
+    f_tag = ImageFont.truetype(font_path, 48) if font_path else ImageFont.load_default()
+    f_body = ImageFont.truetype(font_path, 52) if font_path else ImageFont.load_default()
+    tag = f"{rashi} राशी | {date_str}"
+    d.text(((960 - d.textlength(tag, font=f_tag)) / 2, 26), tag, fill=(255, 222, 105, 255), font=f_tag)
+    d.line([(50, 98), (910, 98)], fill=(255, 215, 75, 190), width=3)
+    lines = wrap_text(d, hook_text.strip(), f_body, 860)[:4]
+    y = 128 + max(0, (250 - len(lines) * 72) // 2)
+    for ln in lines:
+        d.text(((960 - d.textlength(ln, font=f_body)) / 2, y), ln, fill=(255, 255, 255, 255), font=f_body)
+        y += 72
+    img.save(str(out_png), "PNG")
+
+
 def render_stage_layers(
-    rashi: str,
-    date_str: str,
     title: str,
     title_color: tuple[int, int, int, int],
     body_text: str,
     prefix: Path,
     font_path: str,
-    include_fb_cta: bool = False,
 ) -> tuple[Path, list[Path]]:
-    """Renders bold stage title PNG + individual line-by-line PNGs covering wide screen area."""
-    # Title banner (980x130)
-    t_img = Image.new("RGBA", (980, 130), (0, 0, 0, 0))
-    td = ImageDraw.Draw(t_img)
-    td.rounded_rectangle([0, 0, 979, 129], radius=26, fill=(10, 14, 35, 220), outline=title_color, width=4)
-    f_title = ImageFont.truetype(font_path, 62) if font_path else ImageFont.load_default()
-    tw = td.textlength(title, font=f_title)
-    td.text(((980 - tw) / 2, 26), title, fill=title_color, stroke_width=3, stroke_fill=(0, 0, 0, 255), font=f_title)
-    t_path = Path(f"{prefix}_title.png")
-    t_img.save(str(t_path), "PNG")
+    """Renders full, balanced dark card box (980x940) + large 60px line-by-line body PNGs."""
+    # Card frame + stage title header (980x940)
+    card_img = Image.new("RGBA", (980, 940), (0, 0, 0, 0))
+    cd = ImageDraw.Draw(card_img)
+    cd.rounded_rectangle([0, 0, 979, 939], radius=38, fill=(10, 14, 35, 218), outline=title_color, width=5)
+    f_title = ImageFont.truetype(font_path, 70) if font_path else ImageFont.load_default()
+    tw = cd.textlength(title, font=f_title)
+    cd.text(((980 - tw) / 2, 32), title, fill=title_color, stroke_width=3, stroke_fill=(0, 0, 0, 255), font=f_title)
+    cd.line([(48, 132), (932, 132)], fill=title_color, width=4)
+    card_path = Path(f"{prefix}_card.png")
+    card_img.save(str(card_path), "PNG")
 
-    # Line-by-line body text layers (980x110 each) inside wide readable frame
-    f_body = ImageFont.truetype(font_path, 50) if font_path else ImageFont.load_default()
-    dummy = ImageDraw.Draw(Image.new("RGBA", (980, 100)))
-    lines = wrap_text(dummy, body_text.strip(), f_body, 910)[:6]
+    # Large 60px line-by-line PNGs centered cleanly inside the 980x940 card
+    f_body = ImageFont.truetype(font_path, 60) if font_path else ImageFont.load_default()
+    dummy = ImageDraw.Draw(Image.new("RGBA", (980, 120)))
+    lines = wrap_text(dummy, body_text.strip(), f_body, 880)[:6]
     line_paths = []
-    for li, ln in enumerate(lines):
-        lim = Image.new("RGBA", (980, 96), (0, 0, 0, 0))
+    for ln_idx, ln in enumerate(lines):
+        lim = Image.new("RGBA", (940, 110), (0, 0, 0, 0))
         ld = ImageDraw.Draw(lim)
         lw = ld.textlength(ln, font=f_body)
-        ld.text(((980 - lw) / 2, 12), ln, fill=(255, 255, 255, 255), stroke_width=4, stroke_fill=(8, 10, 22, 255), font=f_body)
-        lp = Path(f"{prefix}_l_{li}.png")
+        ld.text(((940 - lw) / 2, 12), ln, fill=(255, 255, 255, 255), stroke_width=3, stroke_fill=(6, 8, 18, 255), font=f_body)
+        lp = Path(f"{prefix}_l_{ln_idx}.png")
         lim.save(str(lp), "PNG")
         line_paths.append(lp)
 
-    if include_fb_cta:
-        cim = Image.new("RGBA", (940, 100), (0, 0, 0, 0))
-        cd = ImageDraw.Draw(cim)
-        cd.rounded_rectangle([0, 0, 939, 99], radius=48, fill=(24, 119, 242, 240), outline=(255, 255, 255, 230), width=3)
-        f_cta = ImageFont.truetype(font_path, 40) if font_path else ImageFont.load_default()
-        ct = "पेजला फॉलो, लाईक आणि शेअर करा!"
-        cw = cd.textlength(ct, font=f_cta)
-        cd.text(((940 - cw) / 2, 24), ct, fill=(255, 255, 255, 255), font=f_cta)
-        cp = Path(f"{prefix}_cta.png")
-        cim.save(str(cp), "PNG")
-        line_paths.append(cp)
-
-    return t_path, line_paths
+    return card_path, line_paths
 
 
 def render_header_badge(rashi: str, date_str: str, out_png: Path, font_path: str) -> None:
-    """Renders Rashi Name + Date badge shown cleanly below the zoomed-out top logo."""
-    img = Image.new("RGBA", (820, 135), (0, 0, 0, 0))
+    img = Image.new("RGBA", (860, 136), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
-    d.rounded_rectangle([0, 0, 819, 134], radius=28, fill=(10, 14, 35, 210), outline=(235, 185, 65, 240), width=3)
-    f_r = ImageFont.truetype(font_path, 54) if font_path else ImageFont.load_default()
-    f_d = ImageFont.truetype(font_path, 36) if font_path else ImageFont.load_default()
+    d.rounded_rectangle([0, 0, 859, 135], radius=28, fill=(10, 14, 35, 215), outline=(235, 185, 65, 240), width=3)
+    f_r = ImageFont.truetype(font_path, 56) if font_path else ImageFont.load_default()
+    f_d = ImageFont.truetype(font_path, 38) if font_path else ImageFont.load_default()
     r_txt = f"{rashi} राशी"
-    d.text(((820 - d.textlength(r_txt, font=f_r)) / 2, 12), r_txt, fill=(255, 222, 105, 255), font=f_r)
-    d.text(((820 - d.textlength(date_str, font=f_d)) / 2, 78), date_str, fill=(240, 245, 255, 255), font=f_d)
+    d.text(((860 - d.textlength(r_txt, font=f_r)) / 2, 10), r_txt, fill=(255, 222, 105, 255), font=f_r)
+    d.text(((860 - d.textlength(date_str, font=f_d)) / 2, 76), date_str, fill=(240, 245, 255, 255), font=f_d)
     img.save(str(out_png), "PNG")
+
+
+def render_fb_cta_pill(out_png: Path, font_path: str) -> None:
+    cim = Image.new("RGBA", (940, 108), (0, 0, 0, 0))
+    cd = ImageDraw.Draw(cim)
+    cd.rounded_rectangle([0, 0, 939, 107], radius=50, fill=(24, 119, 242, 240), outline=(255, 255, 255, 235), width=4)
+    f_cta = ImageFont.truetype(font_path, 42) if font_path else ImageFont.load_default()
+    ct = "पेजला फॉलो, लाईक आणि शेअर नक्की करा!"
+    cw = cd.textlength(ct, font=f_cta)
+    cd.text(((940 - cw) / 2, 26), ct, fill=(255, 255, 255, 255), font=f_cta)
+    cim.save(str(out_png), "PNG")
 
 
 def build_animated_reel(
@@ -233,19 +248,14 @@ def build_animated_reel(
     out_mp4: Path,
     font_path: str,
 ) -> None:
-    """
-    stages: [
-      {"name": "hook", "audio": Path, "dur": float},
-      {"name": "good", "title": "शुभ संकेत", "color": ..., "text": str, "audio": Path, "dur": float},
-      {"name": "alert", "title": "सावधान रहा", "color": ..., "text": str, "audio": Path, "dur": float},
-      {"name": "tip", "title": "आजची टीप", "color": ..., "text": str, "audio": Path, "dur": float, "cta": True},
-    ]
-    """
     work_dir = out_mp4.parent
     hdr_png = work_dir / f"{out_mp4.stem}_hdr.png"
+    hook_png = work_dir / f"{out_mp4.stem}_hook.png"
+    cta_png = work_dir / f"{out_mp4.stem}_fbcta.png"
     render_header_badge(rashi, date_str, hdr_png, font_path)
+    render_hook_card(rashi, date_str, stages[0]["text"], hook_png, font_path)
+    render_fb_cta_pill(cta_png, font_path)
 
-    # Concatenate stage audio
     aconcat = work_dir / f"{out_mp4.stem}_ac.txt"
     with open(aconcat, "w", encoding="utf-8") as af:
         for st in stages:
@@ -254,54 +264,62 @@ def build_animated_reel(
     subprocess.run([FFMPEG_EXE, "-y", "-f", "concat", "-safe", "0", "-i", str(aconcat), "-c", "copy", str(voice_mp3)], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     t_hook = stages[0]["dur"]
-    zoom_d = min(1.4, max(0.8, t_hook * 0.7))
+    zoom_d = min(1.3, max(0.8, t_hook * 0.65))
+    total_dur = sum(s["dur"] for s in stages)
 
     inputs = [
         "-stream_loop", "-1", "-i", str(bg_mp4),
         "-loop", "1", "-i", str(rashi_icon),
         "-loop", "1", "-i", str(hdr_png),
+        "-loop", "1", "-i", str(hook_png),
+        "-loop", "1", "-i", str(cta_png),
     ]
-    # Logo starts large (540px) in center (y=680), zooms out over zoom_d to 240px at top (y=60)
+    # Logo starts large (520px) at y=360, zooms out over zoom_d to 230px at y=60; hook card fills bottom-middle during t_hook
     fc = (
-        f"[1:v]scale=w='trunc((540-300*min(t/{zoom_d:.2f},1.0))/2)*2':h=-1:eval=frame,"
-        f"pad=560:560:(ow-iw)/2:(oh-ih)/2:color=0x00000000:eval=frame,format=rgba,"
-        f"fade=t=in:st=0:d=0.35:alpha=1[ricon];"
-        f"[0:v][ricon]overlay=(W-w)/2:'(680-w/2) - ((680-w/2)-(60-(560-240)/2))*min(t/{zoom_d:.2f},1.0)'[v1];"
-        f"[2:v]format=rgba,fade=t=in:st={zoom_d*0.7:.2f}:d=0.4:alpha=1[hdr];"
-        f"[v1][hdr]overlay=(W-w)/2:325:enable='gte(t,{zoom_d*0.7:.2f})'[v2];"
+        f"[1:v]scale=w='trunc((520-290*min(t/{zoom_d:.2f},1.0))/2)*2':h=-1:eval=frame,"
+        f"pad=540:540:(ow-iw)/2:(oh-ih)/2:color=0x00000000:eval=frame,format=rgba,"
+        f"fade=t=in:st=0:d=0.3:alpha=1[ricon];"
+        f"[0:v][ricon]overlay=(W-w)/2:'(340) - (340 - (55-(540-230)/2))*min(t/{zoom_d:.2f},1.0)'[v1];"
+        f"[3:v]format=rgba,fade=t=in:st=0.25:d=0.3:alpha=1,fade=t=out:st={max(0.5, t_hook-0.3):.2f}:d=0.3:alpha=1[hk];"
+        f"[v1][hk]overlay=(W-w)/2:980:enable='between(t,0.25,{t_hook:.2f})'[v2];"
+        f"[2:v]format=rgba,fade=t=in:st={t_hook:.2f}:d=0.35:alpha=1[hdr];"
+        f"[v2][hdr]overlay=(W-w)/2:315:enable='gte(t,{t_hook:.2f})'[v3];"
+        f"[4:v]format=rgba,fade=t=in:st=0.4:d=0.4:alpha=1[fbcta];"
+        f"[v3][fbcta]overlay=(W-w)/2:1540:enable='gte(t,0.4)'[v4];"
     )
-    last_v = "v2"
-    next_idx = 3
+    last_v = "v4"
+    next_idx = 5
     cur_t = t_hook
 
     for s_i, st in enumerate(stages[1:], start=1):
         st_start = cur_t
         st_end = cur_t + st["dur"]
         cur_t = st_end
-        t_path, l_paths = render_stage_layers(
-            rashi, date_str, st["title"], st["color"], st["text"],
-            work_dir / f"{out_mp4.stem}_s{s_i}", font_path, include_fb_cta=st.get("cta", False),
+        card_path, l_paths = render_stage_layers(
+            st["title"], st["color"], st["text"],
+            work_dir / f"{out_mp4.stem}_s{s_i}", font_path,
         )
 
-        # Stage title overlay (fades in at st_start, fades out at st_end - 0.35)
-        inputs.extend(["-loop", "1", "-i", str(t_path)])
-        fade_out_t = max(st_start + 0.4, st_end - 0.35)
+        # Full balanced 980x940 card at y=500
+        inputs.extend(["-loop", "1", "-i", str(card_path)])
+        fade_out_t = max(st_start + 0.4, st_end - 0.3)
         fc += (
             f"[{next_idx}:v]format=rgba,fade=t=in:st={st_start:.2f}:d=0.3:alpha=1,"
-            f"fade=t=out:st={fade_out_t:.2f}:d=0.3:alpha=1[st{s_i}];"
-            f"[{last_v}][st{s_i}]overlay=(W-w)/2:515:enable='between(t,{st_start:.2f},{st_end:.2f})'[vt{s_i}];"
+            f"fade=t=out:st={fade_out_t:.2f}:d=0.3:alpha=1[sc{s_i}];"
+            f"[{last_v}][sc{s_i}]overlay=50:500:enable='between(t,{st_start:.2f},{st_end:.2f})'[vc{s_i}];"
         )
-        last_v = f"vt{s_i}"
+        last_v = f"vc{s_i}"
         next_idx += 1
 
-        # Stage lines appear line-by-line across stage duration
+        # Lines appear line-by-line centered vertically inside card (y=670..1380)
         n_lines = max(1, len(l_paths))
-        step = (st["dur"] * 0.65) / n_lines
+        step = (st["dur"] * 0.62) / n_lines
+        block_h = n_lines * 112
+        y_base = 660 + max(10, (700 - block_h) // 2)
         for l_i, lp in enumerate(l_paths):
             l_st = st_start + 0.25 + l_i * step
             inputs.extend(["-loop", "1", "-i", str(lp)])
-            is_cta = lp.name.endswith("_cta.png")
-            y_pos = 1520 if is_cta else (695 + l_i * 102)
+            y_pos = y_base + l_i * 112
             fc += (
                 f"[{next_idx}:v]format=rgba,fade=t=in:st={l_st:.2f}:d=0.25:alpha=1,"
                 f"fade=t=out:st={fade_out_t:.2f}:d=0.3:alpha=1[sl{s_i}_{l_i}];"
@@ -311,7 +329,6 @@ def build_animated_reel(
             next_idx += 1
 
     fc += f"[{last_v}]null[vout]"
-    total_dur = cur_t
 
     raw_mp4 = out_mp4.with_name(f"{out_mp4.stem}_raw.mp4")
     subprocess.run([
@@ -334,21 +351,28 @@ def build_animated_reel(
 
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--limit", type=int, default=12)
+    args = parser.parse_args()
+
     target_dt = datetime.datetime.now(IST) + datetime.timedelta(days=1)
     date_str = f"{target_dt.day} {MARATHI_MONTHS[target_dt.month]} {target_dt.year}"
     weekday_mr = MARATHI_DAYS[target_dt.weekday()]
-    send_telegram_alert(f"🎬 १२ राशींचे स्वतंत्र FB Reels तयार होत आहेत ({date_str} | {weekday_mr})...")
+    send_telegram_alert(f"🎬 FB Reels तयार होत आहेत ({date_str} | {weekday_mr}, संख्या: {args.limit})...")
 
     client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
     prompt = f"""
-तुम्ही 'भाग्यचक्र' फेसबुक पेजसाठी उद्याच्या {date_str} ({weekday_mr}) चे मेष ते मीन १२ राशींचे स्वतंत्र १२ Reels लिहीत आहात.
-प्रत्येक राशीसाठी शुद्ध नैसर्गिक मराठीत (इमोजीशिवाय, आकडे शब्दांत) ४ भागांची माहिती द्या:
-1. "hook": २-३ सेकंदांचा आकर्षक हुक (उदा. "{RASHI_NAMES[0]} राशीच्या लोकांनो, उद्याचा {weekday_mr} तुमच्यासाठी खूप खास असणार आहे!")
-2. "good_point": उद्याचा मुख्य शुभ संकेत व लाभ (१२ ते १८ शब्दांत प्रभावी मराठी वाक्य)
-3. "alert": उद्या कशापासून सावध राहावे (१२ ते १८ शब्दांत स्पष्ट इशारा)
-4. "tip": उद्यासाठी १ अचूक टीप व शेवटी फेसबुक CTA: "... आणि अशाच रोजच्या राशीभविष्यासाठी पेजला फॉलो, लाईक आणि शेअर नक्की करा."
+तुम्ही 'भाग्यचक्र' फेसबुक पेजसाठी {date_str} ({weekday_mr}) चे मेष ते मीन राशींचे स्वतंत्र Reels लिहीत आहात.
+अत्यंत महत्त्वाचा नियम: हे व्हिडिओ {date_str} ला 'आजचे ताजे राशीभविष्य' म्हणून प्रसारित होणार आहेत—त्यामुळे स्क्रिप्टमध्ये कुठेही "उद्या", "उद्याचा", "उद्याची" असे शब्द अजिबात वापरू नका! नेहमी फक्त "आज", "आजच्या दिवशी" असेच बोला.
+तसेच "मेष राशीच्या लोकांनो..." अशी रटाळ सुरुवात करू नका—प्रत्येक राशीसाठी पहिल्या ३ सेकंदांत थेट जबरदस्त सस्पेन्स हुक लिहा (उदा. "आजच्या दिवशी मेष राशीसाठी एक खूप मोठा सकारात्मक संदेश आहे, पण दुपारनंतर ही चूक टाळा!").
 
-JSON परत करा:
+प्रत्येक राशीसाठी शुद्ध नैसर्गिक मराठीत (इमोजीशिवाय, आकडे शब्दांत) ४ भाग द्या:
+1. "hook": ३ सेकंदांचा थेट सस्पेन्स हुक (१२ ते १६ शब्द, "आज" वापरून).
+2. "good_point": आजचा मुख्य शुभ संकेत व लाभ (१८ ते २४ शब्दांचे ठसठशीत मराठी वाक्य, जे कार्डवर ३-४ मोठ्या ओळींत छान दिसेल).
+3. "alert": आज कशापासून सावध राहावे (१८ ते २४ शब्दांचा स्पष्ट इशारा).
+4. "tip": आजसाठी १ अचूक टीप (१५ ते २० शब्दांत) आणि "tip_narration": टीप + शेवटी फेसबुक CTA ("... आणि अशाच रोजच्या राशीभविष्यासाठी पेजला फॉलो, लाईक आणि शेअर नक्की करा.").
+
+JSON परत करा (फक्त पहिल्या {args.limit} राशींसाठी):
 {{"reels": [{{"rashi": "मेष", "hook": "...", "good_point": "...", "alert": "...", "tip": "...", "tip_narration": "..."}}]}}
 """
     resp = None
@@ -370,7 +394,7 @@ JSON परत करा:
     music_mp3 = music_files[target_dt.day % len(music_files)] if music_files else None
     font_path = find_devanagari_font()
 
-    for idx, item in enumerate(reels[:12]):
+    for idx, item in enumerate(reels[:args.limit]):
         r_name = RASHI_NAMES[idx]
         r_icon = ASSETS_DIR / "zodiac_icons" / ZODIAC_ICON_FILES[idx]
         bg = bg_clips[idx % len(bg_clips)]
@@ -382,14 +406,14 @@ JSON परत करा:
         a_tip = work_dir / f"r{idx}_3_tip.mp3"
 
         stages = [
-            {"name": "hook", "audio": a_hook, "dur": make_audio(item["hook"], a_hook)},
+            {"name": "hook", "text": item["hook"], "audio": a_hook, "dur": make_audio(item["hook"], a_hook)},
             {"name": "good", "title": "शुभ संकेत", "color": (120, 245, 155, 255), "text": item["good_point"], "audio": a_good, "dur": make_audio(f"शुभ संकेत. {item['good_point']}", a_good)},
             {"name": "alert", "title": "सावधान रहा", "color": (255, 130, 110, 255), "text": item["alert"], "audio": a_alert, "dur": make_audio(f"सावधान रहा. {item['alert']}", a_alert)},
-            {"name": "tip", "title": "आजची टीप", "color": (255, 222, 95, 255), "text": item["tip"], "audio": a_tip, "dur": make_audio(f"आजची टीप. {item.get('tip_narration', item['tip'])}", a_tip), "cta": True},
+            {"name": "tip", "title": "आजची टीप", "color": (255, 222, 95, 255), "text": item["tip"], "audio": a_tip, "dur": make_audio(f"आजची टीप. {item.get('tip_narration', item['tip'])}", a_tip)},
         ]
 
         build_animated_reel(bg, r_icon, r_name, date_str, stages, music_mp3, out_p, font_path)
-        print(f"Built Reel {idx + 1}/12: {out_p.name}")
+        print(f"Built Reel {idx + 1}/{args.limit}: {out_p.name}")
         cap = (
             f"🔮 {r_name} राशी | {date_str} ({weekday_mr})\n"
             f"✨ {item['good_point']}\n"
@@ -398,7 +422,7 @@ JSON परत करा:
         send_telegram_video(out_p, cap)
         time.sleep(2.5)
 
-    send_telegram_alert(f"✅ उद्याच्या ({date_str}) सर्व १२ राशींचे FB Reels पाठवले आहेत! (0 MB GitHub Storage)")
+    send_telegram_alert(f"✅ {date_str} चे {min(args.limit, len(reels))} FB Reels पाठवले आहेत! (0 MB GitHub Storage)")
 
 
 if __name__ == "__main__":

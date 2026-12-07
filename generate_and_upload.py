@@ -82,6 +82,18 @@ ZODIAC_FILES = [
     "09_dhanu.png", "10_makar.png", "11_kumbh.png", "12_meen.png",
 ]
 
+ZODIAC_ICON_FILES = [
+    "01_mesh_icon.png", "02_vrishabh_icon.png", "03_mithun_icon.png", "04_kark_icon.png",
+    "05_singh_icon.png", "06_kanya_icon.png", "07_tula_icon.png", "08_vrishchik_icon.png",
+    "09_dhanu_icon.png", "10_makar_icon.png", "11_kumbh_icon.png", "12_meen_icon.png",
+]
+
+RASHI_MR_NAMES = [
+    "मेष राशी", "वृषभ राशी", "मिथुन राशी", "कर्क राशी",
+    "सिंह राशी", "कन्या राशी", "तूळ राशी", "वृश्चिक राशी",
+    "धनु राशी", "मकर राशी", "कुंभ राशी", "मीन राशी",
+]
+
 AUDIO_MASTER_FILTER = (
     "highpass=f=80,"
     "equalizer=f=180:t=q:w=1.2:g=2.5,"
@@ -99,6 +111,37 @@ def clean_marathi_text(text: str) -> str:
     cleaned = re.sub(r"[A-Za-z]+", "", text)
     cleaned = re.sub(r"[^\u0900-\u097F0-9\s.,!?:;\-–—/|()\'\"]+", "", cleaned)
     return re.sub(r"\s+", " ", cleaned).strip()
+
+
+def sanitize_marathi_narration(text: str) -> str:
+    """Fixes common LLM Hindi/typo slips in Marathi narration before TTS."""
+    if not text:
+        return ""
+    replacements = [
+        ("दिवस ऑफ राहुकाळ", "आजचा राहुकाळ"),
+        ("आंख बंद करून", "डोळे झाकून"),
+        ("पैशांची योग्य विल्हेवाट लावा", "पैशांचे योग्य नियोजन करा"),
+        ("पैशांची योग्य विलहेवाट लावा", "पैशांचे योग्य नियोजन करा"),
+        ("विल्हेवाट लावा", "योग्य नियोजन करा"),
+        ("विलहेवाट लावा", "योग्य नियोजन करा"),
+        ("मूर्तीस मोर दिवा", "मूर्तीसमोर दिवा"),
+        ("उच्च शिक्षक करणाऱ्या", "उच्च शिक्षण घेणाऱ्या"),
+        ("उच्च शिक्षणा विद्यार्थ्यांसाठी", "उच्च शिक्षण घेणाऱ्या विद्यार्थ्यांसाठी"),
+        ("सदस्यांस काळ घालवण्याची", "सदस्यांसोबत वेळ घालवण्याची"),
+        ("अचानक परक मिळाल्यामुळे", "अचानक परत मिळाल्यामुळे"),
+        ("भाग्यचक्र भाग्यचक्र", "भाग्यचक्र"),
+        ("भावनिक नव्हता व्यावहारिक", "भावनिक न होता व्यावहारिक"),
+        ("तुमच्या तुमच्या समोर", "तुमच्या समोर"),
+        ("प्रेम आणि आद्रयुक्त", "प्रेमळ आणि आदरयुक्त"),
+        (" ३ वाजून दो ", " तीन वाजून दोन "),
+    ]
+    out = text
+    for bad, good in replacements:
+        out = out.replace(bad, good)
+    out = re.sub(r"\bदो\s+मिनिट", "दोन मिनिट", out)
+    out = re.sub(r"\b0?4\s*मिनिट", "चार मिनिट", out)
+    out = re.sub(r"\b0?2\s*मिनिट", "दोन मिनिट", out)
+    return out
 
 
 def find_devanagari_font() -> str:
@@ -240,15 +283,15 @@ def generate_content_with_gemini(
 {strategy_context}
 
 भाषा व नैसर्गिक शैलीचे कडक नियम:
-1. संपूर्ण मजकूर शुद्ध, नैसर्गिक आणि संवादात्मक मराठीत असावा (हिंदी शब्द जसे 'जिससे', 'कारोबार', 'टोटका', 'बहुत' अजिबात वापरू नका).
-2. मराठी उच्चाराप्रमाणे वेळ व संख्या शब्दांत लिहा (उदा. "06:56" ऐवजी "सहा वाजून छप्पन्न मिनिटे", "%" ऐवजी "टक्के").
+1. संपूर्ण मजकूर शुद्ध, नैसर्गिक आणि संवादात्मक मराठीत असावा (हिंदी किंवा इंग्रजी शब्द जसे 'जिससे', 'कारोबार', 'टोटका', 'बहुत', 'आंख बंद करून', 'दो', 'ऑफ' अजिबात वापरू नका; 'डोळे झाकून', 'दोन' असे शुद्ध मराठी लिहा). 'पैशांची विल्हेवाट लावा' असे कधीही लिहू नका — त्याऐवजी 'पैशांचे योग्य नियोजन करा' असे लिहा.
+2. मराठी उच्चाराप्रमाणे वेळ व संख्या पूर्ण शब्दांत लिहा (उदा. "07:04" ऐवजी "सात वाजून चार मिनिटे", "03:02" ऐवजी "तीन वाजून दोन मिनिटे", "%" ऐवजी "टक्के"). 'भाग्यचक्र' हे नाव एका वाक्यात दोनदा सलग लिहू नका.
 3. कृत्रिम किंवा यांत्रिक (robotic) वाटणारे एकाच साच्यातले वाक्य प्रत्येक राशीत पुन्हा वापरू नका; प्रत्येक राशीची सुरुवात वेगळ्या, जिवंत आणि नैसर्गिक पद्धतीने करा.
-4. heading आणि highlights मध्ये कोणतेही इमोजी किंवा विशेष चिन्हे वापरू नका.
+4. heading मध्ये तारीख नेहमी अंकातच ({date_str}) लिहा (शब्दांत नको), आणि heading व highlights मध्ये कोणतेही इमोजी किंवा विशेष चिन्हे वापरू नका.
 
 खालील १५ भागांच्या अचूक JSON फॉरमॅटमध्येच माहिती द्या:
-- Part 1 (id: "intro"): फक्त १५ ते २० सेकंदांचा जबरदस्त सस्पेन्स हुक (लांबलचक प्रास्ताविक टाळा!) — थेट आजच्या सर्वात भाग्यवान २-३ राशी किंवा दिवसाचा मोठा इशारा जाहीर करून उत्सुकता निर्माण करा (उदा. "आज या ३ राशींचे नशीब चमकणार, पण या २ राशींनी ही एक चूक टाळावी!"), आणि "उद्याचे राशीभविष्य सर्वात आधी पाहण्यासाठी चॅनेल नक्की सबस्क्राईब करा" असे सांगून मेष ते मीन सुरू करा.
-- Part 2 (id: "panchang"): नेहमीप्रमाणे आटोपशीर (३५-४५ सेकंद, लांबवू नका) — वरील सत्यापित पंचांगानुसार तिथी, नक्षत्र, योग, सूर्योदय-सूर्यास्त, अभिजीत मुहूर्त आणि राहुकाळ.
-- Part 3 ते 14 (id: "rashi_1" ते "rashi_12"): मेष ते मीन १२ राशी — व्हिडिओची वाढवलेली संपूर्ण लांबी फक्त या १२ राशींवरच खर्च करा! प्रत्येक राशी सविस्तर (सुमारे ७५ ते ८५ सेकंद, म्हणजेच प्रत्येक राशीसाठी किमान ९५० ते १,०५० अक्षरे) लिहा:
+- Part 1 (id: "intro"): फक्त १५ ते २० सेकंदांचा जबरदस्त सस्पेन्स हुक (लांबलचक प्रास्ताविक टाळा!) — थेट आजच्या सर्वात भाग्यवान २-३ राशी किंवा दिवसाचा मोठा इशारा जाहीर करून उत्सुकता निर्माण करा (उदा. "आज या ३ राशींचे नशीब चमकणार, पण या २ राशींनी ही एक चूक टाळावी!"). पहिल्या भागात "उद्याचे राशीभविष्य" असा उल्लेख करू नका — फक्त "आजच्या सर्व १२ राशींचे भविष्य जाणून घेण्यासाठी व्हिडिओ शेवटपर्यंत नक्की पहा" असे सांगून पंचांगाकडे वळा.
+- Part 2 (id: "panchang"): नेहमीप्रमाणे आटोपशीर (४०-५० सेकंद) — वरील सत्यापित पंचांगानुसार आजचा अमांत महिना, पक्ष, **नेमकी तिथी (नावासह), नेमके नक्षत्र (नावासह), नेमका योग (नावासह)**, सूर्योदय-सूर्यास्त, अभिजीत मुहूर्त आणि **आजचा राहुकाळ** ("दिवस ऑफ राहुकाळ" असे अजिबात लिहू नका) स्पष्ट सांगा. "तिथी, नक्षत्र आणि योग प्रभावी आहेत" असे मोघम वाक्य टाळा, प्रत्यक्षात त्यांची नावे घ्या.
+- Part 3 ते 14 (id: "rashi_1" ते "rashi_12"): मेष ते मीन १२ राशी — व्हिडिओची संपूर्ण लांबी किमान १५ ते १७ मिनिटे पूर्ण होण्यासाठी प्रत्येक राशी सविस्तर (सुमारे ८० ते ९० सेकंद, म्हणजेच प्रत्येक राशीसाठी किमान १,००० ते १,१५० अक्षरे) लिहा:
   * प्रत्येक राशीच्या narration मध्ये आधी करिअर, नोकरी-व्यवसाय, आर्थिक स्थिती, आरोग्य व कौटुंबिक/प्रेमजीवन नैसर्गिक ओघवत्या भाषेत सांगा आणि **अगदी शेवटी (त्या राशीचे भविष्य संपतानाच, संपूर्ण व्हिडिओच्या शेवटी नाही!) त्या राशीसाठीचे खास वैयक्तिक मार्गदर्शन (Rashi-specific guidance) आणि १ अचूक विशेष उपाय द्या** — जेणेकरून प्रत्येक राशीचे प्रेक्षक शेवटपर्यंत व्हिडिओ पाहतील.
   * प्रत्येक राशीच्या "highlights" (कार्डवरील ३ मुद्दे) मध्ये नेमके ३ मुद्दे ठेवा: (१) करिअर/आर्थिक मुख्य मुद्दा, (२) आरोग्य/नातेसंबंध/शुभ रंग व अंक, आणि **(३) तिसरा मुद्दा अनिवार्यपणे त्या राशीसाठीचा विशेष उपाय दर्शवणारा असावा** (उदा. "विशेष उपाय: श्री हनुमानजींना लाल फूल अर्पण करा").
   * ६व्या राशीत (कन्या) शेवटी मध्यावर स्पष्टपणे सांगा: "मित्रांनो व्हिडिओला लाईक करा, {dedication_line}, तर कमेंटमध्ये लिहा {deity_chant} आणि नवीन असाल तर सबस्क्राईब जरूर करा".
@@ -773,6 +816,59 @@ def prepare_smooth_background(raw_bg: Path, smooth_bg: Path, is_vertical: bool) 
     )
 
 
+def build_zodiac_plate_png(
+    zodiac_png: Path,
+    rashi_label: str,
+    out_png: Path,
+    font_path: str,
+) -> Path:
+    """Renders crisp dark-navy circular backdrop + gold ring + clean logo + bold Rashi name pill."""
+    size = 620
+    img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(img)
+
+    # Dark translucent navy circle with gold ring matching info-card theme
+    cx, cy, rad = 310, 265, 225
+    draw.ellipse(
+        [cx - rad, cy - rad, cx + rad, cy + rad],
+        fill=(10, 14, 35, 222),
+        outline=(235, 185, 65, 248),
+        width=6,
+    )
+
+    with Image.open(zodiac_png) as zim:
+        zim = zim.convert("RGBA")
+        zbbox = zim.getbbox()
+        if zbbox:
+            zim = zim.crop(zbbox)
+        zim.thumbnail((350, 350), Image.Resampling.LANCZOS)
+        zx = cx - zim.width // 2
+        zy = cy - zim.height // 2 - 8
+        img.paste(zim, (zx, zy), zim)
+
+    if rashi_label:
+        font_r = ImageFont.truetype(font_path, 48) if font_path else ImageFont.load_default()
+        tw = draw.textlength(rashi_label, font=font_r)
+        pw = max(320, int(tw) + 72)
+        px0 = cx - pw // 2
+        px1 = cx + pw // 2
+        py0, py1 = 468, 554
+        draw.rounded_rectangle(
+            [px0, py0, px1, py1],
+            radius=26,
+            fill=(10, 14, 35, 242),
+            outline=(235, 185, 65, 255),
+            width=4,
+        )
+        bbox = draw.textbbox((0, 0), rashi_label, font=font_r)
+        th = bbox[3] - bbox[1]
+        ty = py0 + (py1 - py0 - th) // 2 - bbox[1]
+        draw.text((cx - tw // 2, ty), rashi_label, fill=(255, 228, 120, 255), font=font_r)
+
+    img.save(str(out_png), "PNG")
+    return out_png
+
+
 def build_segment_video(
     smooth_bg: Path,
     deity_png: Path,
@@ -785,6 +881,8 @@ def build_segment_video(
     out_mp4: Path,
     is_vertical: bool,
     show_cta_pill: bool = False,
+    rashi_label: str = "",
+    font_path: str = "",
 ) -> None:
     inputs = [
         "-stream_loop", "-1", "-i", str(smooth_bg),
@@ -813,12 +911,7 @@ def build_segment_video(
     # 1. Zodiac Icon enters FIRST (0.0s) with true Zoom-In (0.25 -> 1.0 over 1.1s), large final size, & Fade-Out (0.8s)
     if zodiac_png and zodiac_png.exists():
         trimmed_zodiac = out_mp4.with_suffix(".zodiac.png")
-        with Image.open(zodiac_png) as zim:
-            zim = zim.convert("RGBA")
-            zbbox = zim.getbbox()
-            if zbbox:
-                zim = zim.crop(zbbox)
-            zim.save(str(trimmed_zodiac), "PNG")
+        build_zodiac_plate_png(zodiac_png, rashi_label, trimmed_zodiac, font_path)
         z_idx = next_idx
         next_idx += 1
         inputs.extend(["-loop", "1", "-i", str(trimmed_zodiac)])
@@ -1352,10 +1445,16 @@ def main():
         return
 
     upcoming_fest = get_upcoming_festival(target_date.date(), min_days=1, max_days=3)
-    upcoming_festival_note = (
-        f"तसेच प्रेक्षकांना सांगा की लवकरच '{upcoming_fest['name']}' निमित्त खास विशेष व्हिडिओ आपल्या चॅनेलवर येत आहे, तो चुकू नये म्हणून आत्ताच सबस्क्राईब करा"
-        if upcoming_fest else ""
+    cur_m, _ = get_amanta_month(target_date.date())
+    next_m, _ = get_amanta_month(target_date.date() + datetime.timedelta(days=1))
+    month_transition_note = (
+        f"तसेच उद्यापासून पवित्र {next_m} महिना सुरू होत आहे, त्याची खास माहिती उद्याच्या व्हिडिओत नक्की पहा"
+        if (cur_m and next_m and cur_m != next_m) else ""
     )
+    if upcoming_fest:
+        upcoming_festival_note = f"तसेच प्रेक्षकांना सांगा की लवकरच '{upcoming_fest['name']}' निमित्त खास विशेष व्हिडिओ आपल्या चॅनेलवर येत आहे, तो चुकू नये म्हणून आत्ताच सबस्क्राईब करा"
+    else:
+        upcoming_festival_note = month_transition_note
     data = generate_content_with_gemini(
         args.mode, date_str, weekday_mr, god_name, args.target_chars,
         dedication_line=dedication_line,
@@ -1406,7 +1505,10 @@ def main():
         mp3_path = work_dir / f"seg_{idx:02d}.mp3"
         seg_mp4 = work_dir / f"seg_{idx:02d}.mp4"
 
-        duration = generate_segment_audio(part["narration"], gemini_voice, edge_voice, mp3_path)
+        if args.mode == "long" and idx == 0:
+            part["heading"] = f"{date_str} ({weekday_mr}) विशेष राशीभविष्य"
+        clean_narration = sanitize_marathi_narration(part["narration"])
+        duration = generate_segment_audio(clean_narration, gemini_voice, edge_voice, mp3_path)
         print(f"Part {idx + 1}/{total_parts}: audio ready ({duration:.1f}s), rendering staggered video...")
 
         card_layers, card_pos = render_staggered_card_layers(
@@ -1418,12 +1520,19 @@ def main():
         )
 
         rashi_idx = int(part.get("rashi_index", 0))
-        zodiac_png = (ASSETS_DIR / "zodiac" / ZODIAC_FILES[rashi_idx - 1]) if 1 <= rashi_idx <= 12 else None
+        if 1 <= rashi_idx <= 12:
+            icon_cand = ASSETS_DIR / "zodiac_icons" / ZODIAC_ICON_FILES[rashi_idx - 1]
+            zodiac_png = icon_cand if icon_cand.exists() else (ASSETS_DIR / "zodiac" / ZODIAC_FILES[rashi_idx - 1])
+            rashi_label = RASHI_MR_NAMES[rashi_idx - 1]
+        else:
+            zodiac_png = None
+            rashi_label = ""
         show_cta_pill = (is_vertical and idx == total_parts - 1) or (not is_vertical and idx in (7, total_parts - 1))
 
         build_segment_video(
             smooth_bg, deity_png, chakra_png, zodiac_png, card_layers, card_pos,
             mp3_path, duration, seg_mp4, is_vertical, show_cta_pill=show_cta_pill,
+            rashi_label=rashi_label, font_path=font_path,
         )
         ch_sec = 0 if idx == 0 else int(round(elapsed_sec))
         ch_m, ch_s = divmod(ch_sec, 60)

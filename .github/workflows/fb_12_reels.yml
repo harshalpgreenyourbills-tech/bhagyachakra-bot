@@ -2,6 +2,12 @@ name: Facebook 12 Rashi Reels (Direct to Telegram)
 
 on:
   workflow_dispatch:
+    inputs:
+      sample_only:
+        description: 'Run 1 sample reel (Mesh) for review? Leave false for daily 12 reels'
+        required: false
+        default: false
+        type: boolean
 
 jobs:
   build_12_reels:
@@ -18,14 +24,19 @@ jobs:
           sudo apt-get install -y --no-install-recommends fonts-noto-core
       - name: Install Python dependencies
         run: pip install -r requirements.txt
-      - name: Build and Send 12 Individual Rashi Reels to Telegram
+      - name: Build and Send Rashi Reels to Telegram
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-        run: python -u fb_12_reels.py
+        run: |
+          if [ "${{ inputs.sample_only }}" = "true" ]; then
+            python -u fb_12_reels.py --limit 1
+          else
+            python -u fb_12_reels.py --limit 12
+          fi
       - name: Notify Telegram on Failure or Cancel
         if: failure() || cancelled()
         env:
