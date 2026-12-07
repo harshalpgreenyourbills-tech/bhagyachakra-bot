@@ -6,6 +6,10 @@ import random
 import subprocess
 import sys
 import time
+<<<<<<< HEAD
+=======
+import urllib.parse
+>>>>>>> 831d5d764c84a73a84197bda03da845245923e13
 from pathlib import Path
 
 import edge_tts
@@ -43,6 +47,10 @@ ZODIAC_ICON_FILES = [
     "05_singh_icon.png", "06_kanya_icon.png", "07_tula_icon.png", "08_vrishchik_icon.png",
     "09_dhanu_icon.png", "10_makar_icon.png", "11_kumbh_icon.png", "12_meen_icon.png",
 ]
+BROWSER_HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+    "Accept": "application/json,text/html,*/*",
+}
 
 
 def find_devanagari_font() -> str:
@@ -60,24 +68,39 @@ def send_telegram_alert(message: str) -> None:
     token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
     chat_id = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
     if not token or not chat_id:
+        print("Telegram alert skipped (missing token/chat_id).")
         return
     try:
+<<<<<<< HEAD
         requests.post(
+=======
+        r = requests.post(
+>>>>>>> 831d5d764c84a73a84197bda03da845245923e13
             f"https://api.telegram.org/bot{token}/sendMessage",
             data={"chat_id": chat_id, "text": message},
             timeout=20,
         )
+<<<<<<< HEAD
+=======
+        if not r.ok:
+            print(f"Telegram alert note ({r.status_code}): {r.text[:200]}")
+>>>>>>> 831d5d764c84a73a84197bda03da845245923e13
     except Exception as exc:
         print(f"Telegram alert note: {exc}")
 
 
 def send_telegram_video(video_path: Path, caption: str) -> None:
+<<<<<<< HEAD
+=======
+    """Sends a video directly to Telegram group via sendVideo (0 MB GitHub storage)."""
+>>>>>>> 831d5d764c84a73a84197bda03da845245923e13
     token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
     chat_id = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
     if not token or not chat_id:
         print("Telegram video skipped (missing token/chat_id).")
         return
     for attempt in range(2):
+<<<<<<< HEAD
         try:
             with open(video_path, "rb") as vf:
                 r = requests.post(
@@ -117,6 +140,56 @@ def prepare_reel_backgrounds(work_dir: Path) -> list[Path]:
         tpls = sorted((ASSETS_DIR / "thumbnail_templates").glob("*.*"))
         if tpls:
             fb_vid = work_dir / "photo_fallback_bg.mp4"
+=======
+        try:
+            with open(video_path, "rb") as vf:
+                r = requests.post(
+                    f"https://api.telegram.org/bot{token}/sendVideo",
+                    data={"chat_id": chat_id, "caption": caption, "supports_streaming": "true"},
+                    files={"video": (video_path.name, vf, "video/mp4")},
+                    timeout=90,
+                )
+            if r.ok:
+                print(f"Sent to Telegram: {video_path.name}")
+                return
+            print(f"Telegram sendVideo attempt {attempt + 1} failed ({r.status_code}): {r.text[:200]}")
+        except Exception as exc:
+            print(f"Telegram sendVideo attempt {attempt + 1} note: {exc}")
+        time.sleep(8)
+
+
+def fetch_pixabay_celestial_videos(out_dir: Path, count: int = 4) -> list[Path]:
+    """Fetches celestial/galaxy stock clips from Pixabay API via requests; falls back to local assets or photo Ken Burns."""
+    api_key = os.environ.get("PIXABAY_API_KEY", "").strip()
+    downloaded = []
+    if api_key:
+        try:
+            q = urllib.parse.quote("galaxy stars space nebula")
+            url = f"https://pixabay.com/api/videos/?key={api_key}&q={q}&per_page=10"
+            resp = requests.get(url, headers=BROWSER_HEADERS, timeout=20)
+            resp.raise_for_status()
+            hits = resp.json().get("hits", [])
+            random.shuffle(hits)
+            for idx, hit in enumerate(hits[:count]):
+                vids = hit.get("videos", {})
+                vurl = (vids.get("medium") or vids.get("small") or {}).get("url")
+                if not vurl:
+                    continue
+                dest = out_dir / f"pixabay_bg_{idx}.mp4"
+                vresp = requests.get(vurl, headers=BROWSER_HEADERS, timeout=45)
+                vresp.raise_for_status()
+                dest.write_bytes(vresp.content)
+                downloaded.append(dest)
+                print(f"Downloaded Pixabay clip: {dest.name}")
+        except Exception as e:
+            print(f"Pixabay video fetch note: {e}")
+    if not downloaded:
+        downloaded = sorted((ASSETS_DIR / "backgrounds").glob("*.mp4"))
+    if not downloaded:
+        tpls = sorted((ASSETS_DIR / "thumbnail_templates").glob("*.*"))
+        if tpls:
+            fb_vid = out_dir / "photo_fallback_bg.mp4"
+>>>>>>> 831d5d764c84a73a84197bda03da845245923e13
             subprocess.run(
                 [
                     FFMPEG_EXE, "-y", "-loop", "1", "-i", str(random.choice(tpls)), "-t", "35",
@@ -125,8 +198,34 @@ def prepare_reel_backgrounds(work_dir: Path) -> list[Path]:
                 ],
                 check=True,
             )
+<<<<<<< HEAD
             prepared = [fb_vid]
     return prepared
+=======
+            downloaded = [fb_vid]
+    return downloaded
+
+
+def fetch_rashi_icon(rashi_idx: int, query: str, out_dir: Path) -> Path:
+    fallback = ASSETS_DIR / "zodiac" / ZODIAC_FILES[rashi_idx]
+    api_key = os.environ.get("PIXABAY_API_KEY", "").strip()
+    if api_key:
+        try:
+            q = urllib.parse.quote(query)
+            url = f"https://pixabay.com/api/?key={api_key}&q={q}&image_type=illustration&per_page=3"
+            resp = requests.get(url, headers=BROWSER_HEADERS, timeout=15)
+            resp.raise_for_status()
+            hits = resp.json().get("hits", [])
+            if hits and hits[0].get("webformatURL"):
+                dest = out_dir / f"stock_rashi_{rashi_idx:02d}.jpg"
+                iresp = requests.get(hits[0]["webformatURL"], headers=BROWSER_HEADERS, timeout=20)
+                iresp.raise_for_status()
+                dest.write_bytes(iresp.content)
+                return dest
+        except Exception:
+            pass
+    return fallback
+>>>>>>> 831d5d764c84a73a84197bda03da845245923e13
 
 
 async def _tts(text: str, out_mp3: Path) -> None:
@@ -374,6 +473,7 @@ JSON परत करा:
         r_name = RASHI_NAMES[idx]
         r_icon = ASSETS_DIR / "zodiac_icons" / ZODIAC_ICON_FILES[idx]
         bg = bg_clips[idx % len(bg_clips)]
+<<<<<<< HEAD
         out_p = work_dir / f"{idx+1:02d}_{r_name}_reel.mp4"
 
         a_hook = work_dir / f"r{idx}_0_hook.mp3"
@@ -389,6 +489,9 @@ JSON परत करा:
         ]
 
         build_animated_reel(bg, r_icon, r_name, date_str, stages, music_mp3, out_p, font_path)
+=======
+        build_single_reel(bg, r_icon, png_p, mp3_p, music_mp3, dur, out_p)
+>>>>>>> 831d5d764c84a73a84197bda03da845245923e13
         print(f"Built Reel {idx + 1}/12: {out_p.name}")
         cap = (
             f"🔮 {r_name} राशी | {date_str} ({weekday_mr})\n"
