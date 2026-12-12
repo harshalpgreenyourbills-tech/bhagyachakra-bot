@@ -12,6 +12,8 @@ on:
           - festival_auto
           - festival
           - monthly
+          - monthly_rashi
+          - margashirsha_guruvar
           - annual_2027
           - mahavideo_2027
       festival_name:
@@ -52,5 +54,7 @@ jobs:
           CHARS=13500
           if [ "$MODE" = "festival_auto" ] || [ "$MODE" = "festival" ]; then CHARS=6500; fi
           if [ "$MODE" = "monthly" ]; then CHARS=24500; fi
+          if [ "$MODE" = "monthly_rashi" ]; then CHARS=9500; fi
+          if [ "$MODE" = "margashirsha_guruvar" ]; then CHARS=4500; fi
           if [ "$MODE" = "mahavideo_2027" ]; then CHARS=29000; fi
           python -u generate_and_upload.py --mode "$MODE" --target-chars "$CHARS" --festival-name "${{ inputs.festival_name }}" --rashi-name "${{ inputs.rashi_name }}" --publish-hour-ist 18 --publish-minute-ist 0

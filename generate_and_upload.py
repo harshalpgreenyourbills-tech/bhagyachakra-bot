@@ -144,6 +144,27 @@ def sanitize_marathi_narration(text: str) -> str:
     return out
 
 
+def prepare_tts_text(text: str) -> str:
+    """Applies phonetic Marathi adjustments ONLY for TTS audio clarity (not on-screen cards)."""
+    if not text:
+        return ""
+    tts_map = [
+        ("श्री स्वामी समर्थ", "श्री स्वामी समर्थ! "),
+        ("राहुकाळ", "राहू काळ"),
+        ("अभिजीत", "अभिजित"),
+        ("नक्षत्र", "नक्षत्र,"),
+        ("मार्गशीर्ष", "मार्ग-शीर्ष"),
+        ("वृश्चिक", "वृश्चिक,"),
+        ("धनु", "धनु,"),
+        ("मिथुन", "मिथुन,"),
+        ("कन्या", "कन्या,"),
+    ]
+    out = text
+    for k, v in tts_map:
+        out = out.replace(k, v)
+    return out
+
+
 def find_devanagari_font() -> str:
     candidates = [
         "/usr/share/fonts/truetype/noto/NotoSansDevanagari-Bold.ttf",
@@ -175,6 +196,18 @@ def pick_background_video() -> Path:
     if candidates:
         return random.choice(candidates)
     return bg_dir / "celestial.mp4"
+
+
+def pick_swami_image() -> Path | None:
+    sw_dir = ASSETS_DIR / "swami"
+    if not sw_dir.exists():
+        return None
+    candidates = sorted(
+        [p for p in sw_dir.iterdir() if p.is_file() and p.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp")]
+    )
+    if candidates:
+        return random.choice(candidates)
+    return None
 
 
 def load_festivals() -> list[dict]:
@@ -289,7 +322,7 @@ def generate_content_with_gemini(
 4. heading मध्ये तारीख नेहमी अंकातच ({date_str}) लिहा (शब्दांत नको), आणि heading व highlights मध्ये कोणतेही इमोजी किंवा विशेष चिन्हे वापरू नका.
 
 खालील १५ भागांच्या अचूक JSON फॉरमॅटमध्येच माहिती द्या:
-- Part 1 (id: "intro"): फक्त १५ ते २० सेकंदांचा जबरदस्त सस्पेन्स हुक (लांबलचक प्रास्ताविक टाळा!) — थेट आजच्या सर्वात भाग्यवान २-३ राशी किंवा दिवसाचा मोठा इशारा जाहीर करून उत्सुकता निर्माण करा (उदा. "आज या ३ राशींचे नशीब चमकणार, पण या २ राशींनी ही एक चूक टाळावी!"). पहिल्या भागात "उद्याचे राशीभविष्य" असा उल्लेख करू नका — फक्त "आजच्या सर्व १२ राशींचे भविष्य जाणून घेण्यासाठी व्हिडिओ शेवटपर्यंत नक्की पहा" असे सांगून पंचांगाकडे वळा.
+- Part 1 (id: "intro"): सुरुवात कधीही "नमस्कार" किंवा "स्वागत" ने करू नका! थेट **"श्री स्वामी समर्थ!"** या उद्घोषणेने सुरुवात करा आणि प्रेक्षकांना सांगा **"आत्ताच कमेंटमध्ये 'श्री स्वामी समर्थ' नक्की लिहा!"**. त्यानंतर लगेच १५ सेकंदांचा सस्पेन्स हुक द्या (उदा. "आज या ३ राशींचे नशीब चमकणार, पण या २ राशींनी ही एक चूक टाळावी!"). पहिल्या भागात "उद्याचे राशीभविष्य" असा उल्लेख करू नका — फक्त आजच्या सर्व १२ राशींचे भविष्य जाणून घेण्यासाठी व्हिडिओ शेवटपर्यंत पहा असे सांगून पंचांगाकडे वळा.
 - Part 2 (id: "panchang"): नेहमीप्रमाणे आटोपशीर (४०-५० सेकंद) — वरील सत्यापित पंचांगानुसार आजचा अमांत महिना, पक्ष, **नेमकी तिथी (नावासह), नेमके नक्षत्र (नावासह), नेमका योग (नावासह)**, सूर्योदय-सूर्यास्त, अभिजीत मुहूर्त आणि **आजचा राहुकाळ** ("दिवस ऑफ राहुकाळ" असे अजिबात लिहू नका) स्पष्ट सांगा. "तिथी, नक्षत्र आणि योग प्रभावी आहेत" असे मोघम वाक्य टाळा, प्रत्यक्षात त्यांची नावे घ्या.
 - Part 3 ते 14 (id: "rashi_1" ते "rashi_12"): मेष ते मीन १२ राशी — व्हिडिओची संपूर्ण लांबी किमान १५ ते १७ मिनिटे पूर्ण होण्यासाठी प्रत्येक राशी सविस्तर (सुमारे ८० ते ९० सेकंद, म्हणजेच प्रत्येक राशीसाठी किमान १,००० ते १,१५० अक्षरे) लिहा:
   * प्रत्येक राशीच्या narration मध्ये आधी करिअर, नोकरी-व्यवसाय, आर्थिक स्थिती, आरोग्य व कौटुंबिक/प्रेमजीवन नैसर्गिक ओघवत्या भाषेत सांगा आणि **अगदी शेवटी (त्या राशीचे भविष्य संपतानाच, संपूर्ण व्हिडिओच्या शेवटी नाही!) त्या राशीसाठीचे खास वैयक्तिक मार्गदर्शन (Rashi-specific guidance) आणि १ अचूक विशेष उपाय द्या** — जेणेकरून प्रत्येक राशीचे प्रेक्षक शेवटपर्यंत व्हिडिओ पाहतील.
@@ -325,7 +358,7 @@ JSON फॉरमॅट:
 
 भाषा नियम: शुद्ध नैसर्गिक मराठी (हिंदी शब्द नकोत), संख्या व तारखा उच्चाराप्रमाणे मराठीत, वेगवेगळी जिवंत वाक्यरचना, आणि heading/highlights मध्ये इमोजी नकोत.
 १५ भागांचा JSON फॉरमॅट द्या:
-- Part 1 (id: "intro"): ३० सेकंद — येणाऱ्या आठवड्याचे महत्त्व, आठवड्यातील **टॉप ३ भाग्यवान राशी** आणि चॅनेल सबस्क्राईब करण्याचे आवाहन.
+- Part 1 (id: "intro"): ३० सेकंद — सुरुवात "नमस्कार" ऐवजी थेट **"श्री स्वामी समर्थ!"** ने करा व कमेंटमध्ये "श्री स्वामी समर्थ" लिहिण्यास सांगा; मग येणाऱ्या आठवड्याचे महत्त्व, आठवड्यातील **टॉप ३ भाग्यवान राशी** आणि सबस्क्राईब आवाहन द्या.
 - Part 2 (id: "panchang"): १ मिनिट — येणाऱ्या ७ दिवसांतील महत्त्वाचे सण, एकादशी/प्रदोष, शुभ मुहूर्त आणि ग्रहबदल.
 - Part 3 ते 14 (id: "rashi_1" ते "rashi_12"): मेष ते मीन १२ राशी — प्रत्येक राशीसाठी **सुमारे २ मिनिटे (१,४०० ते १,५५० अक्षरे)**: आठवड्याची सुरुवात कशी असेल, कोणते दिवस शुभ आणि कोणत्या दिवशी काळजी घ्यावी, करिअर/व्यवसाय, धनलाभ, आरोग्य, कौटुंबिक जीवन आणि **त्या राशीच्या शेवटी आठवड्याचा खास उपाय व मार्गदर्शन**. प्रत्येक राशीच्या highlights मध्ये ३ मुद्दे ठेवा ज्यातील ३रा मुद्दा `"विशेष उपाय: ..."` असावा.
 - Part 15 (id: "extro"): २५ सेकंद — आभार, सबस्क्राईब आवाहन, {upcoming_festival_note} आणि "{deity_chant}" चा जयघोष.
@@ -376,43 +409,56 @@ JSON फॉरमॅटमध्ये title, festival_badge ("२०२७ व�
 """
     elif mode == "short_morning":
         prompt = f"""
-तुम्ही 'भाग्यचक्र' YouTube चॅनेलसाठी ३० ते ४० सेकंदांचा सकाळचा YouTube Short लिहीत आहात.
+तुम्ही 'भाग्यचक्र' YouTube चॅनेलसाठी ३० ते ४० सेकंदांचा अत्यंत ऊर्जावान (FB Reels स्टाईल) सकाळचा YouTube Short लिहीत आहात.
 दिनांक: {date_str} | वार: {weekday_mr} | दैवत: {god_name}
 पंचांग संदर्भ: {panchang_facts}
 {strategy_context}
 
-महत्त्वाचे: स्क्रिप्ट, टायटल किंवा कार्डवर तारीख (Date) अजिबात लिहू किंवा बोलू नका — फक्त '{weekday_mr}' असा वाराचाच उल्लेख करा!
-खालील ३ भागांच्या JSON फॉरमॅटमध्येच पूर्ण मराठीत स्क्रिप्ट द्या (heading/highlights मध्ये इमोजी वापरू नका):
-- Part 1 (id: "hook"): पहिल्या ३ सेकंदांत थेट सस्पेन्स हुक — "आज {weekday_mr} च्या दिवशी या ३ राशींचे नशीब पालटणार आहे, तुमची रास यात आहे का पहा!"
-- Part 2 (id: "rashi_top"): त्या ३ भाग्यवान राशींची नावे, आजचा शुभ अंक, शुभ रंग आणि प्रत्येकी १-१ ओळ.
-- Part 3 (id: "cta"): संपूर्ण १२ राशींचे आजचे भविष्य पाहण्यासाठी खाली दिलेल्या व्हिडिओवर क्लिक करा आणि चॅनेलला सबस्क्राईब करा.
+महत्त्वाचे:
+- स्क्रिप्ट, टायटल किंवा कार्डवर तारीख (Date) अजिबात लिहू किंवा बोलू नका — फक्त '{weekday_mr}' असा वाराचाच उल्लेख करा!
+- सुरुवात "नमस्कार" ने न करता **"श्री स्वामी समर्थ! आज {weekday_mr} या तीन राशींचे नशीब चमकणार आहे!"** अशी दमदार करा.
+- ३ही भाग्यवान राशी वेगवेगळ्या भागांत (rashi_1, rashi_2, rashi_3) द्या आणि प्रत्येकीला तिचा अचूक `rashi_index` (मेष=1 .. मीन=12) द्या जेणेकरून प्रत्येक राशीचा वेगळा लोगो दिसेल!
 
-JSON फॉरमॅट:
+खालील ५ भागांच्या JSON फॉरमॅटमध्येच पूर्ण मराठीत स्क्रिप्ट द्या (heading/highlights मध्ये इमोजी वापरू नका):
 {{
   "title": "आज {weekday_mr} या ३ राशींचे नशीब चमकणार! | मराठी राशीभविष्य #shorts #marathi",
-  "description": "आजच्या भाग्यवान राशी आणि पंचांग. संपूर्ण १२ राशींचे भविष्य पाहण्यासाठी संबंधित व्हिडिओ पहा. #shorts #marathi #rashibhavishya #bhagyachakra",
+  "description": "श्री स्वामी समर्थ! आजच्या ३ भाग्यवान राशी. संपूर्ण १२ राशींचे भविष्य पाहण्यासाठी संबंधित व्हिडिओ पहा. #shorts #marathi #rashibhavishya #bhagyachakra",
   "tags": ["shorts", "आजचे राशीभविष्य", "मराठी राशीभविष्य", "Bhagya Chakra"],
   "parts": [
     {{
       "id": "hook",
       "rashi_index": 0,
       "heading": "आजच्या ३ भाग्यवान राशी",
-      "highlights": ["{weekday_mr} विशेष", "विशेष कृपा: {god_name}"],
-      "narration": "आज {weekday_mr} च्या दिवशी या तीन राशींचे नशीब चमकणार आहे."
+      "highlights": ["श्री स्वामी समर्थ", "{weekday_mr} विशेष: {god_name}"],
+      "narration": "श्री स्वामी समर्थ! आज {weekday_mr} च्या दिवशी या तीन राशींचे नशीब चमकणार आहे, तुमची रास यात आहे का पहा!"
     }},
     {{
-      "id": "rashi_top",
+      "id": "rashi_1",
       "rashi_index": 1,
-      "heading": "मेष, सिंह आणि धनु",
-      "highlights": ["अचानक धनलाभाचे योग", "शुभ रंग: पिवळा व केशरी"],
-      "narration": "मेष, सिंह आणि धनु राशींसाठी आजचा दिवस अतिशय शुभ आहे..."
+      "heading": "१. मेष राशी",
+      "highlights": ["अचानक धनलाभाचे प्रबळ योग", "शुभ रंग: केशरी | शुभ अंक: ९"],
+      "narration": "पहिली राशी आहे मेष. आज रखडलेले पैसे परत मिळतील आणि कामात मोठे यश लाभेल."
+    }},
+    {{
+      "id": "rashi_2",
+      "rashi_index": 5,
+      "heading": "२. सिंह राशी",
+      "highlights": ["नोकरी व व्यवसायात मोठी संधी", "शुभ रंग: सोनेरी | शुभ अंक: १"],
+      "narration": "दुसरी राशी आहे सिंह. नोकरीत कौतुक होईल आणि नवीन जबाबदारी मिळू शकते."
+    }},
+    {{
+      "id": "rashi_3",
+      "rashi_index": 9,
+      "heading": "३. धनु राशी",
+      "highlights": ["कुटुंबात आनंदाची बातमी", "शुभ रंग: पिवळा | शुभ अंक: ३"],
+      "narration": "तिसरी राशी आहे धनु. आजचा दिवस तुमच्यासाठी सकारात्मक आणि आनंदाचा जाईल."
     }},
     {{
       "id": "cta",
       "rashi_index": 0,
       "heading": "संपूर्ण राशीभविष्य पहा",
-      "highlights": ["खालील व्हिडिओवर क्लिक करा", "सबस्क्राईब नक्की करा"],
-      "narration": "तुमच्या राशीचे संपूर्ण भविष्य पाहण्यासाठी खालील लिंकवर क्लिक करा आणि चॅनेलला सबस्क्राईब करा!"
+      "highlights": ["कमेंटमध्ये श्री स्वामी समर्थ लिहा", "सबस्क्राईब नक्की करा"],
+      "narration": "कमेंटमध्ये श्री स्वामी समर्थ नक्की लिहा, संपूर्ण भविष्य पाहण्यासाठी खालील लिंकवर क्लिक करा आणि सबस्क्राईब करा!"
     }}
   ]
 }}
@@ -422,6 +468,38 @@ JSON फॉरमॅट:
 तुम्ही 'भाग्यचक्र' YouTube चॅनेलसाठी 'मासिक राशीभविष्य' (३०+ मिनिटांचा सविस्तर व्हिडिओ, अंदाजे {target_chars} अक्षरे) लिहीत आहात.
 संदर्भ दिनांक: {date_str} | पंचांग: {panchang_facts}
 शुद्ध नैसर्गिक मराठीत, सस्पेन्स हुक (१५-२० सेकंद) + या महिन्याचे प्रमुख ग्रहबदल/सण + मेष ते मीन १२ राशी (प्रत्येक राशी किमान २.५ मिनिटे व शेवटी विशेष उपाय, highlights मध्ये ३रा मुद्दा 'विशेष उपाय: ...') + extro अशा १५ भागांत JSON द्या.
+"""
+    elif mode == "monthly_rashi":
+        r_label = rashi_focus or "मेष"
+        next_m_dt = (target_dt or datetime.date.today()).replace(day=28) + datetime.timedelta(days=5)
+        next_m_name = f"{MARATHI_MONTHS[next_m_dt.month]} {next_m_dt.year}"
+        prompt = f"""
+तुम्ही 'भाग्यचक्र' YouTube चॅनेलसाठी '{r_label} राशीचे {next_m_name} मासिक राशीभविष्य' हा १० ते १२ मिनिटांचा विशेष स्वतंत्र व्हिडिओ (अंदाजे {target_chars} अक्षरे) लिहीत आहात.
+सुरुवात "नमस्कार" ने न करता थेट **"श्री स्वामी समर्थ!"** ने करा व कमेंटमध्ये "श्री स्वामी समर्थ" लिहिण्यास सांगा.
+शुद्ध नैसर्गिक मराठीत, संख्या व तारखा शब्दांत लिहून ८ भागांत JSON द्या:
+1. intro (सस्पेन्स हुक: {next_m_name} मध्ये {r_label} राशीसाठी सर्वात मोठा बदल),
+2. graha_sthiti (या महिन्यातील मुख्य ग्रहस्थिती),
+3. career_business (नोकरी, करिअर व व्यवसाय),
+4. money_property (आर्थिक स्थिती, धनलाभ व गुंतवणूक),
+5. family_love (कौटुंबिक, प्रेम व वैवाहिक जीवन),
+6. health_education (आरोग्य व शिक्षण),
+7. lucky_dates_upay (या महिन्यातील शुभ तारखा, अशुभ तारखा आणि अचूक विशेष उपाय),
+8. extro (आभार व सबस्क्राईब आवाहन + "{deity_chant}").
+JSON मध्ये title ("{r_label} राशी {next_m_name} मासिक राशीभविष्य | मोठा बदल व उपाय | Bhagya Chakra"), festival_badge ("{next_m_name}"), description, tags, parts (प्रत्येक part मध्ये id, rashi_index, heading, highlights [३ मुद्दे], narration) द्या.
+"""
+    elif mode == "margashirsha_guruvar":
+        prompt = f"""
+तुम्ही 'भाग्यचक्र' YouTube चॅनेलसाठी 'मार्गशीर्ष गुरुवार महालक्ष्मी व्रत विशेष' हा ४ ते ५ मिनिटांचा अत्यंत प्रभावी व प्रेक्षकांना खिळवून ठेवणारा व्हिडिओ (अंदाजे {target_chars} अक्षरे) लिहीत आहात.
+संदर्भ दिनांक: {date_str} | पंचांग: {panchang_facts}
+सुरुवात "नमस्कार" ने न करता थेट **"श्री स्वामी समर्थ!"** ने करा व कमेंटमध्ये "श्री स्वामी समर्थ" तसेच "जय महालक्ष्मी" लिहिण्यास सांगा.
+शुद्ध नैसर्गिक मराठीत, ६ भागांत JSON द्या जेणेकरून भाविक शेवटपर्यंत खिळून राहतील:
+1. intro (सस्पेन्स हुक: या गुरुवारी पूजेत ही एक चूक अजिबात करू नका, अन्यथा व्रताचे पूर्ण फळ मिळत नाही),
+2. sthapana_vidhi (कलश व महालक्ष्मी स्थापनेची अचूक व सोपी पद्धत),
+3. phool_naivedya (या गुरुवारी कोणते फूल व कोणता नैवेद्य अर्पण केल्यास लक्ष्मी प्रसन्न होते),
+4. stotra_niyam (महालक्ष्मी अष्टक की श्री सूक्त — नक्की कधी व कसे वाचावे),
+5. vishesh_upay (गुरुवारचा १ गुप्त व प्रभावी धनलाभ उपाय + काय टाळावे),
+6. extro (आभार, शेअर आवाहन व "जय महालक्ष्मी" जयघोष).
+JSON मध्ये title ("मार्गशीर्ष गुरुवार महालक्ष्मी व्रत संपूर्ण विधी व खास उपाय | ही चूक टाळा | Bhagya Chakra"), festival_badge ("मार्गशीर्ष गुरुवार"), description, tags, parts (rashi_index=0, heading, highlights [३ मुद्दे], narration) द्या.
 """
     elif mode == "mahavideo_2027":
         prompt = f"""
@@ -541,8 +619,8 @@ def _split_text_chunks(text: str, max_len: int = 750) -> list[str]:
     return chunks or [text]
 
 
-async def _edge_tts_save(text: str, voice: str, pitch: str, out_mp3: Path) -> None:
-    communicate = edge_tts.Communicate(text, voice, rate="+12%", pitch=pitch)
+async def _edge_tts_save(text: str, voice: str, pitch: str, out_mp3: Path, rate: str = "+9%") -> None:
+    communicate = edge_tts.Communicate(text, voice, rate=rate, pitch=pitch)
     await communicate.save(str(out_mp3))
 
 
@@ -553,14 +631,15 @@ def _apply_audio_mastering(raw_audio: Path, out_audio: Path) -> None:
     )
 
 
-def generate_segment_audio(text: str, gemini_voice: str, edge_voice: str, out_audio: Path) -> float:
+def generate_segment_audio(text: str, gemini_voice: str, edge_voice: str, out_audio: Path, rate: str = "+9%") -> float:
     """Primary: steady Edge TTS with Echo+Delay+Pitch mastering; Backup: Gemini TTS."""
     pitch = "-3Hz" if "Aarohi" in edge_voice else "-4Hz"
     raw_mp3 = out_audio.with_name(f"{out_audio.stem}_raw.mp3")
+    tts_text = prepare_tts_text(text)
 
     for attempt in range(3):
         try:
-            asyncio.run(_edge_tts_save(text, edge_voice, pitch, raw_mp3))
+            asyncio.run(_edge_tts_save(tts_text, edge_voice, pitch, raw_mp3, rate=rate))
             _apply_audio_mastering(raw_mp3, out_audio)
             raw_mp3.unlink(missing_ok=True)
             return float(MP3(str(out_audio)).info.length)
@@ -822,18 +901,17 @@ def build_zodiac_plate_png(
     out_png: Path,
     font_path: str,
 ) -> Path:
-    """Renders crisp dark-navy circular backdrop + gold ring + clean logo + bold Rashi name pill."""
-    size = 620
+    """Renders larger crisp dark-navy circular backdrop + gold ring + larger logo + bold 64px Rashi name pill."""
+    size = 700
     img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     draw = ImageDraw.Draw(img)
 
-    # Dark translucent navy circle with gold ring matching info-card theme
-    cx, cy, rad = 310, 265, 225
+    cx, cy, rad = 350, 285, 255
     draw.ellipse(
         [cx - rad, cy - rad, cx + rad, cy + rad],
-        fill=(10, 14, 35, 222),
-        outline=(235, 185, 65, 248),
-        width=6,
+        fill=(10, 14, 35, 225),
+        outline=(235, 185, 65, 250),
+        width=7,
     )
 
     with Image.open(zodiac_png) as zim:
@@ -841,29 +919,79 @@ def build_zodiac_plate_png(
         zbbox = zim.getbbox()
         if zbbox:
             zim = zim.crop(zbbox)
-        zim.thumbnail((350, 350), Image.Resampling.LANCZOS)
+        zim.thumbnail((415, 415), Image.Resampling.LANCZOS)
         zx = cx - zim.width // 2
-        zy = cy - zim.height // 2 - 8
+        zy = cy - zim.height // 2 - 10
         img.paste(zim, (zx, zy), zim)
 
     if rashi_label:
-        font_r = ImageFont.truetype(font_path, 48) if font_path else ImageFont.load_default()
+        font_r = ImageFont.truetype(font_path, 64) if font_path else ImageFont.load_default()
         tw = draw.textlength(rashi_label, font=font_r)
-        pw = max(320, int(tw) + 72)
+        pw = max(410, int(tw) + 96)
         px0 = cx - pw // 2
         px1 = cx + pw // 2
-        py0, py1 = 468, 554
+        py0, py1 = 505, 618
         draw.rounded_rectangle(
             [px0, py0, px1, py1],
-            radius=26,
-            fill=(10, 14, 35, 242),
+            radius=30,
+            fill=(10, 14, 35, 245),
             outline=(235, 185, 65, 255),
-            width=4,
+            width=5,
         )
         bbox = draw.textbbox((0, 0), rashi_label, font=font_r)
         th = bbox[3] - bbox[1]
         ty = py0 + (py1 - py0 - th) // 2 - bbox[1]
         draw.text((cx - tw // 2, ty), rashi_label, fill=(255, 228, 120, 255), font=font_r)
+
+    img.save(str(out_png), "PNG")
+    return out_png
+
+
+def build_swami_intro_plate_png(
+    swami_img_path: Path | None,
+    out_png: Path,
+    font_path: str,
+) -> Path:
+    """Renders gold-framed Swami Samarth intro visual + 'कमेंटमध्ये श्री स्वामी समर्थ लिहा' CTA badge."""
+    size = 700
+    img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(img)
+    cx = 350
+
+    if swami_img_path and swami_img_path.exists():
+        # Gold-bordered rounded portrait frame
+        draw.rounded_rectangle(
+            [105, 30, 595, 510],
+            radius=34,
+            fill=(15, 10, 25, 235),
+            outline=(235, 185, 65, 255),
+            width=7,
+        )
+        with Image.open(swami_img_path) as sim:
+            sim = sim.convert("RGBA")
+            sim.thumbnail((462, 452), Image.Resampling.LANCZOS)
+            sx = cx - sim.width // 2
+            sy = 270 - sim.height // 2
+            img.paste(sim, (sx, sy), sim)
+        py0, py1 = 525, 635
+    else:
+        py0, py1 = 275, 405
+
+    cta_txt = "कमेंटमध्ये श्री स्वामी समर्थ लिहा"
+    font_c = ImageFont.truetype(font_path, 42) if font_path else ImageFont.load_default()
+    tw = draw.textlength(cta_txt, font=font_c)
+    pw = max(560, int(tw) + 72)
+    draw.rounded_rectangle(
+        [cx - pw // 2, py0, cx + pw // 2, py1],
+        radius=28,
+        fill=(180, 55, 10, 245),
+        outline=(255, 215, 85, 255),
+        width=5,
+    )
+    bbox = draw.textbbox((0, 0), cta_txt, font=font_c)
+    th = bbox[3] - bbox[1]
+    ty = py0 + (py1 - py0 - th) // 2 - bbox[1]
+    draw.text((cx - tw // 2, ty), cta_txt, fill=(255, 245, 210, 255), font=font_c)
 
     img.save(str(out_png), "PNG")
     return out_png
@@ -883,6 +1011,8 @@ def build_segment_video(
     show_cta_pill: bool = False,
     rashi_label: str = "",
     font_path: str = "",
+    swami_intro_img: Path | None = None,
+    is_intro: bool = False,
 ) -> None:
     inputs = [
         "-stream_loop", "-1", "-i", str(smooth_bg),
@@ -909,26 +1039,32 @@ def build_segment_video(
     last_v = "bg2"
 
     # 1. Zodiac Icon enters FIRST (0.0s) with true Zoom-In (0.25 -> 1.0 over 1.1s), large final size, & Fade-Out (0.8s)
+    plate_file = None
     if zodiac_png and zodiac_png.exists():
-        trimmed_zodiac = out_mp4.with_suffix(".zodiac.png")
-        build_zodiac_plate_png(zodiac_png, rashi_label, trimmed_zodiac, font_path)
+        plate_file = out_mp4.with_suffix(".zodiac.png")
+        build_zodiac_plate_png(zodiac_png, rashi_label, plate_file, font_path)
+    elif is_intro:
+        plate_file = out_mp4.with_suffix(".swami.png")
+        build_swami_intro_plate_png(swami_intro_img, plate_file, font_path)
+
+    if plate_file and plate_file.exists():
         z_idx = next_idx
         next_idx += 1
-        inputs.extend(["-loop", "1", "-i", str(trimmed_zodiac)])
+        inputs.extend(["-loop", "1", "-i", str(plate_file)])
         fade_out_z = max(0.9, duration - 0.9)
         if is_vertical:
             fc += (
-                f"[{z_idx}:v]scale=w=-2:h='trunc(440*min(0.25+0.75*(t/1.1),1.0)/2)*2':eval=frame,"
-                f"pad=620:460:(ow-iw)/2:(oh-ih)/2:color=0x00000000:eval=frame,format=rgba,"
+                f"[{z_idx}:v]scale=w=-2:h='trunc(460*min(0.25+0.75*(t/1.1),1.0)/2)*2':eval=frame,"
+                f"pad=640:480:(ow-iw)/2:(oh-ih)/2:color=0x00000000:eval=frame,format=rgba,"
                 f"fade=t=in:st=0:d=0.45:alpha=1,fade=t=out:st={fade_out_z:.2f}:d=0.8:alpha=1[zod];"
-                f"[{last_v}][zod]overlay=(W-w)/2:475+(450-h)/2[bgz];"
+                f"[{last_v}][zod]overlay=(W-w)/2:465+(460-h)/2[bgz];"
             )
         else:
             fc += (
-                f"[{z_idx}:v]scale=w=-2:h='trunc(540*min(0.25+0.75*(t/1.1),1.0)/2)*2':eval=frame,"
-                f"pad=720:560:(ow-iw)/2:(oh-ih)/2:color=0x00000000:eval=frame,format=rgba,"
+                f"[{z_idx}:v]scale=w=-2:h='trunc(570*min(0.25+0.75*(t/1.1),1.0)/2)*2':eval=frame,"
+                f"pad=760:590:(ow-iw)/2:(oh-ih)/2:color=0x00000000:eval=frame,format=rgba,"
                 f"fade=t=in:st=0:d=0.45:alpha=1,fade=t=out:st={fade_out_z:.2f}:d=0.8:alpha=1[zod];"
-                f"[{last_v}][zod]overlay=620-w/2:295-h/2[bgz];"
+                f"[{last_v}][zod]overlay=620-w/2:292-h/2[bgz];"
             )
         last_v = "bgz"
 
@@ -1138,6 +1274,31 @@ def send_telegram_photo(photo_path: Path, caption: str) -> None:
     with urllib.request.urlopen(req, timeout=30) as resp:
         resp.read()
     print("Telegram photo sent.")
+
+
+def get_latest_weekly_video_url() -> str:
+    """Returns the latest Weekly Rashibhavishya video short URL (https://youtu.be/...) for Suvichar promotion."""
+    try:
+        creds = Credentials(
+            token=None,
+            refresh_token=os.environ["YOUTUBE_REFRESH_TOKEN"],
+            token_uri="https://oauth2.googleapis.com/token",
+            client_id=os.environ["YOUTUBE_CLIENT_ID"],
+            client_secret=os.environ["YOUTUBE_CLIENT_SECRET"],
+            scopes=["https://www.googleapis.com/auth/youtube.readonly"],
+        )
+        yt = build("youtube", "v3", credentials=creds)
+        ch = yt.channels().list(part="contentDetails", mine=True).execute()
+        uploads = ch["items"][0]["contentDetails"]["relatedPlaylists"]["uploads"]
+        pl = yt.playlistItems().list(part="snippet", playlistId=uploads, maxResults=30).execute()
+        for item in pl.get("items", []):
+            title = item["snippet"]["title"]
+            if "साप्ताहिक" in title and "#shorts" not in title.lower():
+                vid = item["snippet"]["resourceId"]["videoId"]
+                return f"https://youtu.be/{vid}"
+    except Exception as e:
+        print(f"Latest weekly video lookup note: {e}")
+    return get_latest_long_video_url()
 
 
 def get_latest_long_video_url() -> str:
@@ -1354,7 +1515,7 @@ def build_1liner_short_video(
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--mode", choices=["long", "weekly", "monthly", "festival", "festival_auto", "annual_2027", "mahavideo_2027", "short_morning", "short_afternoon", "short_1liner", "suvichar_post"], required=True)
+    parser.add_argument("--mode", choices=["long", "weekly", "monthly", "monthly_rashi", "margashirsha_guruvar", "festival", "festival_auto", "annual_2027", "mahavideo_2027", "short_morning", "short_afternoon", "short_1liner", "suvichar_post"], required=True)
     parser.add_argument("--target-chars", type=int, default=13500)
     parser.add_argument("--publish-hour-ist", type=int, default=None)
     parser.add_argument("--publish-minute-ist", type=int, default=30)
@@ -1430,14 +1591,13 @@ def main():
         work_dir.mkdir(exist_ok=True)
         out_img = work_dir / "suvichar_post.png"
         render_suvichar_post_image(suvichar_txt, deity_png, out_img, font_path)
-        latest_url = get_latest_long_video_url()
-        tags_str = " ".join(s_data.get("tags", ["#मराठीसुविचार", "#आजचासुविचार", "#भाग्यचक्र"]))
+        weekly_url = get_latest_weekly_video_url()
         caption = (
             f"✨ आजचा मराठी सुविचार\n\n"
             f"“{suvichar_txt}”\n\n"
-            f"🔮 आजचे संपूर्ण १२ राशींचे भविष्य पाहण्यासाठी खालील लिंकवर क्लिक करा:\n"
-            f"👉 {latest_url}\n\n"
-            f"{tags_str} #आजचेराशीभविष्य"
+            f"🔮 संपूर्ण १२ राशींचे साप्ताहिक भविष्य पाहण्यासाठी खालील लिंकवर क्लिक करा:\n"
+            f"👉 {weekly_url}\n\n"
+            f"#मराठीसुविचार #आजचासुविचार #भाग्यचक्र #राशीभविष्य #आजचेराशीभविष्य"
         )
         if not args.dry_run:
             send_telegram_photo(out_img, caption)
@@ -1471,14 +1631,14 @@ def main():
         audio_files = []
         seg_durations = []
         hook_mp3 = work_dir / "1l_hook.mp3"
-        seg_durations.append(generate_segment_audio(data["intro_hook"], gemini_voice, edge_voice, hook_mp3))
+        seg_durations.append(generate_segment_audio(data["intro_hook"], gemini_voice, edge_voice, hook_mp3, rate="+15%"))
         audio_files.append(hook_mp3)
         for li, item in enumerate(data.get("lines", [])[:12]):
             lmp3 = work_dir / f"1l_r_{li:02d}.mp3"
-            seg_durations.append(generate_segment_audio(f"{item['rashi']} राशी. {item['text']}", gemini_voice, edge_voice, lmp3))
+            seg_durations.append(generate_segment_audio(f"{item['rashi']} राशी. {item['text']}", gemini_voice, edge_voice, lmp3, rate="+15%"))
             audio_files.append(lmp3)
         cta_mp3 = work_dir / "1l_cta.mp3"
-        seg_durations.append(generate_segment_audio(data["outro_cta"], gemini_voice, edge_voice, cta_mp3))
+        seg_durations.append(generate_segment_audio(data["outro_cta"], gemini_voice, edge_voice, cta_mp3, rate="+15%"))
         audio_files.append(cta_mp3)
         final_mp4 = work_dir / "final_short_1liner.mp4"
         build_1liner_short_video(raw_bg, chakra_png, date_str, data.get("lines", []), seg_durations, audio_files, music_mp3, final_mp4, font_path)
@@ -1508,7 +1668,8 @@ def main():
         if args.mode == "long" and idx == 0:
             part["heading"] = f"{date_str} ({weekday_mr}) विशेष राशीभविष्य"
         clean_narration = sanitize_marathi_narration(part["narration"])
-        duration = generate_segment_audio(clean_narration, gemini_voice, edge_voice, mp3_path)
+        seg_rate = "+15%" if is_vertical else "+9%"
+        duration = generate_segment_audio(clean_narration, gemini_voice, edge_voice, mp3_path, rate=seg_rate)
         print(f"Part {idx + 1}/{total_parts}: audio ready ({duration:.1f}s), rendering staggered video...")
 
         card_layers, card_pos = render_staggered_card_layers(
@@ -1529,10 +1690,12 @@ def main():
             rashi_label = ""
         show_cta_pill = (is_vertical and idx == total_parts - 1) or (not is_vertical and idx in (7, total_parts - 1))
 
+        swami_img = pick_swami_image() if idx == 0 else None
         build_segment_video(
             smooth_bg, deity_png, chakra_png, zodiac_png, card_layers, card_pos,
             mp3_path, duration, seg_mp4, is_vertical, show_cta_pill=show_cta_pill,
             rashi_label=rashi_label, font_path=font_path,
+            swami_intro_img=swami_img, is_intro=(idx == 0),
         )
         ch_sec = 0 if idx == 0 else int(round(elapsed_sec))
         ch_m, ch_s = divmod(ch_sec, 60)

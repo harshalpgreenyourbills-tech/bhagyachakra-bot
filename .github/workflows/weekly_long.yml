@@ -1,4 +1,4 @@
-name: Weekly Rashibhavishya (Sunday 25-30 Min Special)
+name: Weekly Rashibhavishya (Friday Weekly Special (Publish 5:00 PM IST))
 
 on:
   workflow_dispatch:
@@ -26,7 +26,7 @@ jobs:
           YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-        run: python -u generate_and_upload.py --mode weekly --target-chars 17500 --publish-hour-ist 9 --publish-minute-ist 0
+        run: python -u generate_and_upload.py --mode weekly --target-chars 17500 --publish-hour-ist 17 --publish-minute-ist 0
       - name: Notify Telegram on Failure or Cancel
         if: failure() || cancelled()
         env:
