@@ -238,6 +238,35 @@ def render_fb_cta_pill(out_png: Path, font_path: str) -> None:
     cim.save(str(out_png), "PNG")
 
 
+def mix_reel_sfx(voice_mp3: Path, out_mp3: Path, duration: float) -> Path:
+    sfx_dir = ASSETS_DIR / "sfx"
+    pop = sfx_dir / "pop_short.wav"
+    sparkle = sfx_dir / "sparkle_remedy.wav"
+    events = []
+    if pop.exists():
+        events.append((pop, 0, 0.20))
+    if sparkle.exists() and duration > 6.0:
+        events.append((sparkle, 3500, 0.16))
+    if not events:
+        return voice_mp3
+    inputs = ["-i", str(voice_mp3)]
+    fc_parts = ["[0:a]volume=1.0[va]"]
+    lbls = ["[va]"]
+    for i, (sp, dms, vol) in enumerate(events, start=1):
+        inputs.extend(["-i", str(sp)])
+        fc_parts.append(f"[{i}:a]adelay={dms}|{dms},volume={vol:.2f}[s{i}]")
+        lbls.append(f"[s{i}]")
+    fc = ";".join(fc_parts) + f";{''.join(lbls)}amix=inputs={len(lbls)}:duration=first:normalize=0[aout]"
+    try:
+        subprocess.run(
+            [FFMPEG_EXE, "-y", *inputs, "-filter_complex", fc, "-map", "[aout]", "-c:a", "libmp3lame", "-b:a", "192k", str(out_mp3)],
+            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+        return out_mp3
+    except Exception:
+        return voice_mp3
+
+
 def build_animated_reel(
     bg_mp4: Path,
     rashi_icon: Path,

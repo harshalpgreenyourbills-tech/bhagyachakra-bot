@@ -10,6 +10,9 @@ import shutil
 import subprocess
 import sys
 import time
+import functools
+import http.server
+import threading
 import wave
 from pathlib import Path
 
@@ -346,7 +349,14 @@ JSON फॉरमॅट:
     }}
   ]
 }}
-टीप: "rashi_index" हा intro/panchang/extro साठी 0 ठेवा आणि मेष (1) ते मीन (12) साठी अनुक्रमे 1 ते 12 ठेवा. एकूण १५ parts असलेच पाहिजेत.
+टीप:
+- "rashi_index" हा intro/panchang/extro साठी 0 ठेवा आणि मेष (1) ते मीन (12) साठी अनुक्रमे 1 ते 12 ठेवा. एकूण १५ parts असलेच पाहिजेत.
+- प्रत्येक राशीच्या part मध्ये Remotion व्हिज्युअल्ससाठी हे फील्ड्सही द्या:
+  "topics": ["money", "career", "remedy"] (फक्त यांपैकी १-३ निवडा: money, career, business, travel, education, family, health, property, warning, remedy),
+  "scores": {{"health": 82, "wealth": 88, "love": 80}},
+  "lucky_color_name": "केशरी",
+  "lucky_color_hex": "#FF9800",
+  "lucky_number": "९"
 """
     elif mode == "weekly":
         prompt = f"""
@@ -893,6 +903,217 @@ def prepare_smooth_background(raw_bg: Path, smooth_bg: Path, is_vertical: bool) 
         ],
         check=True,
     )
+
+
+_ASSET_SERVER_URL = None
+
+
+def ensure_local_asset_server() -> str:
+    """Serves repo root over localhost so Remotion headless Chromium loads assets reliably."""
+    global _ASSET_SERVER_URL
+    if _ASSET_SERVER_URL:
+        return _ASSET_SERVER_URL
+    handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(Path(".").resolve()))
+    # Silence HTTP server logs
+    class QuietHandler(http.server.SimpleHTTPRequestHandler):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, directory=str(Path(".").resolve()), **kwargs)
+        def log_message(self, format, *args):
+            pass
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), QuietHandler)
+    port = srv.server_address[1]
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    _ASSET_SERVER_URL = f"http://127.0.0.1:{port}"
+    return _ASSET_SERVER_URL
+
+
+def mix_segment_sfx(
+    voice_mp3: Path,
+    out_mp3: Path,
+    duration: float,
+    is_intro: bool,
+    rashi_idx: int,
+    is_vertical: bool,
+    show_cta_pill: bool,
+) -> Path:
+    """Mixes subtle zero-copyright SFX (temple bell, whoosh, sparkle, pop, chime) onto voice track."""
+    sfx_dir = ASSETS_DIR / "sfx"
+    events: list[tuple[Path, int, float]] = []
+    if is_intro and (sfx_dir / "bell_swami.wav").exists():
+        events.append((sfx_dir / "bell_swami.wav", 0, 0.22))
+    elif is_vertical and (sfx_dir / "pop_short.wav").exists():
+        events.append((sfx_dir / "pop_short.wav", 0, 0.18))
+    elif rashi_idx >= 1 and (sfx_dir / "whoosh_rashi.wav").exists():
+        events.append((sfx_dir / "whoosh_rashi.wav", 0, 0.18))
+        if duration > 5.0 and (sfx_dir / "sparkle_remedy.wav").exists():
+            events.append((sfx_dir / "sparkle_remedy.wav", 4100, 0.16))
+    if show_cta_pill and duration > 3.0 and (sfx_dir / "chime_cta.wav").exists():
+        events.append((sfx_dir / "chime_cta.wav", 2000, 0.16))
+
+    if not events:
+        return voice_mp3
+
+    inputs = ["-i", str(voice_mp3)]
+    fc_parts = ["[0:a]volume=1.0[va]"]
+    mix_labels = ["[va]"]
+    for i, (spath, delay_ms, vol) in enumerate(events, start=1):
+        inputs.extend(["-i", str(spath)])
+        lbl = f"s{i}"
+        fc_parts.append(f"[{i}:a]adelay={delay_ms}|{delay_ms},volume={vol:.2f}[{lbl}]")
+        mix_labels.append(f"[{lbl}]")
+    fc = ";".join(fc_parts) + f";{''.join(mix_labels)}amix=inputs={len(mix_labels)}:duration=first:normalize=0[aout]"
+    try:
+        subprocess.run(
+            [FFMPEG_EXE, "-y", *inputs, "-filter_complex", fc, "-map", "[aout]", "-c:a", "libmp3lame", "-b:a", "192k", str(out_mp3)],
+            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+        return out_mp3
+    except Exception as e:
+        print(f"SFX mix note (fallback to dry voice): {e}")
+        return voice_mp3
+
+
+def remotion_is_available() -> bool:
+    rem_dir = Path("remotion")
+    return (rem_dir / "node_modules").exists() and shutil.which("npx") is not None
+
+
+def _to_http_url(base_url: str, p: Path | None) -> str:
+    if not p or not p.exists():
+        return ""
+    try:
+        rel = p.resolve().relative_to(Path(".").resolve()).as_posix()
+        return f"{base_url}/{rel}"
+    except Exception:
+        return ""
+
+
+def build_segment_video_remotion(
+    smooth_bg: Path,
+    deity_png: Path,
+    chakra_png: Path,
+    zodiac_png: Path | None,
+    swami_img: Path | None,
+    part: dict,
+    rashi_label: str,
+    audio_path: Path,
+    duration: float,
+    out_mp4: Path,
+    is_vertical: bool,
+    is_intro: bool,
+    show_cta_pill: bool,
+) -> bool:
+    """Renders Remotion motion graphics (full Short or 7s transparent UI overlay + FFmpeg continuous BG)."""
+    if not remotion_is_available():
+        return False
+    try:
+        base_url = ensure_local_asset_server()
+        rashi_idx = int(part.get("rashi_index", 0))
+        props_file = out_mp4.with_suffix(".props.json")
+
+        if is_vertical:
+            n_frames = max(24, int(round(duration * 24)))
+            props = {
+                "bgVideoUrl": _to_http_url(base_url, smooth_bg),
+                "chakraUrl": _to_http_url(base_url, chakra_png),
+                "deityUrl": _to_http_url(base_url, deity_png),
+                "zodiacUrl": _to_http_url(base_url, zodiac_png),
+                "rashiLabel": rashi_label,
+                "heading": clean_marathi_text(part.get("heading", "")),
+                "highlights": [clean_marathi_text(h) for h in part.get("highlights", [])[:3]],
+                "narration": clean_marathi_text(part.get("narration", "")),
+                "topics": part.get("topics", ["money"]),
+                "isHook": (rashi_idx == 0),
+            }
+            props_file.write_text(json.dumps(props, ensure_ascii=False), encoding="utf-8")
+            rem_silent = out_mp4.with_suffix(".rem.mp4")
+            subprocess.run(
+                [
+                    "npx", "--prefix", "remotion", "remotion", "render",
+                    "src/index.ts", "ShortEnergetic", str(rem_silent.resolve()),
+                    f"--props={props_file.resolve()}",
+                    f"--frames=0-{n_frames - 1}",
+                    "--concurrency=2", "--log=error",
+                ],
+                check=True,
+            )
+            subprocess.run(
+                [
+                    FFMPEG_EXE, "-y", "-i", str(rem_silent), "-i", str(audio_path),
+                    "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-t", f"{duration:.2f}", str(out_mp4),
+                ],
+                check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            )
+            rem_silent.unlink(missing_ok=True)
+            return True
+
+        # Landscape Long/Weekly/Monthly/Guruvar: render 7s (168 frames) of transparent Remotion UI overlay
+        # then hold final frame cleanly over continuously moving Pixabay BG + rotating chakra + deity in FFmpeg!
+        ui_frames = min(168, max(48, int(round(duration * 24))))
+        props = {
+            "bgVideoUrl": "",
+            "chakraUrl": "",
+            "deityUrl": "",
+            "zodiacUrl": _to_http_url(base_url, zodiac_png),
+            "swamiUrl": _to_http_url(base_url, swami_img),
+            "rashiIndex": rashi_idx,
+            "rashiLabel": rashi_label,
+            "heading": clean_marathi_text(part.get("heading", "")),
+            "highlights": [clean_marathi_text(h) for h in part.get("highlights", [])[:3]],
+            "topics": part.get("topics", ["money", "career", "remedy"] if rashi_idx >= 1 else []),
+            "scores": part.get("scores", {"health": 82, "wealth": 88, "love": 80}),
+            "luckyColorName": clean_marathi_text(part.get("lucky_color_name", "पिवळा")),
+            "luckyColorHex": part.get("lucky_color_hex", "#FFD54F"),
+            "luckyNumber": clean_marathi_text(str(part.get("lucky_number", "९"))),
+            "isIntro": is_intro,
+            "showCta": show_cta_pill,
+        }
+        props_file.write_text(json.dumps(props, ensure_ascii=False), encoding="utf-8")
+        ui_webm = out_mp4.with_suffix(".ui.webm")
+        subprocess.run(
+            [
+                "npx", "--prefix", "remotion", "remotion", "render",
+                "src/index.ts", "RashiSegment", str(ui_webm.resolve()),
+                f"--props={props_file.resolve()}",
+                f"--frames=0-{ui_frames - 1}",
+                "--image-format=png", "--pixel-format=yuva420p", "--codec=vp8",
+                "--concurrency=2", "--log=error",
+            ],
+            check=True,
+        )
+        hold_sec = max(0.0, duration - (ui_frames / 24.0))
+        fade_out_st = max(0.8, duration - 0.8)
+        inputs = [
+            "-stream_loop", "-1", "-i", str(smooth_bg),
+            "-loop", "1", "-i", str(chakra_png),
+            "-loop", "1", "-i", str(deity_png),
+            "-c:v", "libvpx", "-i", str(ui_webm),
+        ]
+        fc = (
+            "[1:v]scale=760:760,rotate=2*PI*t/22:c=none:ow=760:oh=760[chk];"
+            "[0:v][chk]overlay=W-w+40:30[bg1];"
+            "[2:v]scale=-1:820[deity];"
+            "[bg1][deity]overlay=W-w-40:H-h[bg2];"
+            f"[3:v]format=yuva420p,tpad=stop_mode=clone:stop_duration={hold_sec:.2f},"
+            f"fade=t=out:st={fade_out_st:.2f}:d=0.6:alpha=1[ui];"
+            "[bg2][ui]overlay=0:0[vout]"
+        )
+        subprocess.run(
+            [
+                FFMPEG_EXE, "-y", *inputs, "-i", str(audio_path),
+                "-filter_complex", fc, "-map", "[vout]", "-map", "4:a",
+                "-c:v", "libx264", "-preset", "ultrafast", "-crf", "22", "-threads", "0", "-r", "24",
+                "-c:a", "aac", "-b:a", "192k", "-pix_fmt", "yuv420p",
+                "-t", f"{duration:.2f}", str(out_mp4),
+            ],
+            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+        ui_webm.unlink(missing_ok=True)
+        return True
+    except Exception as e:
+        print(f"Remotion segment fallback to Python/FFmpeg: {e}")
+        return False
 
 
 def build_zodiac_plate_png(
@@ -1691,12 +1912,23 @@ def main():
         show_cta_pill = (is_vertical and idx == total_parts - 1) or (not is_vertical and idx in (7, total_parts - 1))
 
         swami_img = pick_swami_image() if idx == 0 else None
-        build_segment_video(
-            smooth_bg, deity_png, chakra_png, zodiac_png, card_layers, card_pos,
-            mp3_path, duration, seg_mp4, is_vertical, show_cta_pill=show_cta_pill,
-            rashi_label=rashi_label, font_path=font_path,
-            swami_intro_img=swami_img, is_intro=(idx == 0),
+        sfx_mp3 = work_dir / f"seg_{idx:02d}_sfx.mp3"
+        final_seg_audio = mix_segment_sfx(
+            mp3_path, sfx_mp3, duration, is_intro=(idx == 0),
+            rashi_idx=rashi_idx, is_vertical=is_vertical, show_cta_pill=show_cta_pill,
         )
+        used_remotion = build_segment_video_remotion(
+            smooth_bg, deity_png, chakra_png, zodiac_png, swami_img,
+            part, rashi_label, final_seg_audio, duration, seg_mp4,
+            is_vertical=is_vertical, is_intro=(idx == 0), show_cta_pill=show_cta_pill,
+        )
+        if not used_remotion:
+            build_segment_video(
+                smooth_bg, deity_png, chakra_png, zodiac_png, card_layers, card_pos,
+                final_seg_audio, duration, seg_mp4, is_vertical, show_cta_pill=show_cta_pill,
+                rashi_label=rashi_label, font_path=font_path,
+                swami_intro_img=swami_img, is_intro=(idx == 0),
+            )
         ch_sec = 0 if idx == 0 else int(round(elapsed_sec))
         ch_m, ch_s = divmod(ch_sec, 60)
         ch_label = clean_marathi_text(part.get("heading", "")) or f"भाग {idx + 1}"

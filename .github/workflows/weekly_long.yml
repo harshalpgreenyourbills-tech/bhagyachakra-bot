@@ -18,6 +18,15 @@ jobs:
           sudo apt-get install -y --no-install-recommends fonts-noto-core
       - name: Install Python dependencies
         run: pip install -r requirements.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install Remotion & Headless Browser
+        run: |
+          if [ -d "remotion" ]; then
+            npm install --prefix remotion --no-audit --no-fund
+            npx --prefix remotion remotion browser ensure || true
+          fi
       - name: Generate and Publish Weekly Video
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
