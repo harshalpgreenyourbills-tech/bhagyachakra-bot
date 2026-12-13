@@ -271,7 +271,7 @@ def fetch_verified_panchang(client: genai.Client, date_str: str, weekday_mr: str
         f"Include Paksha, Tithi with end time, Nakshatra, Yoga, Sunrise, Sunset, Abhijit Muhurat, Rahu Kaal, "
         f"and any Ekadashi/Sankashti/Festival. Keep it concise in pure Marathi."
     )
-    for model_name in ("gemini-3.8-flash", "gemini-2.5-flash"):
+    for model_name in ("gemini-3.8-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite"):
         try:
             resp = client.models.generate_content(
                 model=model_name,
@@ -468,7 +468,7 @@ JSON फॉरमॅटमध्ये title, festival_badge ("२०२७ व�
       "rashi_index": 0,
       "heading": "संपूर्ण राशीभविष्य पहा",
       "highlights": ["कमेंटमध्ये श्री स्वामी समर्थ लिहा", "सबस्क्राईब नक्की करा"],
-      "narration": "कमेंटमध्ये श्री स्वामी समर्थ नक्की लिहा, संपूर्ण भविष्य पाहण्यासाठी खालील लिंकवर क्लिक करा आणि सबस्क्राईब करा!"
+      "narration": "कमेंटमध्ये 'श्री स्वामी समर्थ' लिहा, संपूर्ण बारा राशींचे भविष्य पाहण्यासाठी खालील लिंकवर क्लिक करा आणि चॅनेलला सबस्क्राईब करा!"
     }}
   ]
 }}
@@ -1039,6 +1039,7 @@ def build_segment_video_remotion(
                 "chakraUrl": _to_http_url(base_url, chakra_png),
                 "deityUrl": _to_http_url(base_url, deity_png),
                 "zodiacUrl": _to_http_url(base_url, zodiac_png),
+                "swamiUrl": _to_http_url(base_url, swami_img),
                 "rashiLabel": rashi_label,
                 "heading": clean_marathi_text(part.get("heading", "")),
                 "highlights": [clean_marathi_text(h) for h in part.get("highlights", [])[:3]],
@@ -1195,7 +1196,7 @@ def build_swami_intro_plate_png(
     out_png: Path,
     font_path: str,
 ) -> Path:
-    """Renders gold-framed Swami Samarth intro visual + 'कमेंटमध्ये श्री स्वामी समर्थ लिहा' CTA badge."""
+    """Renders gold-framed Swami Samarth visual with clean 'श्री स्वामी समर्थ' text (no highlight strip)."""
     size = 700
     img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     draw = ImageDraw.Draw(img)
@@ -1216,25 +1217,17 @@ def build_swami_intro_plate_png(
             sx = cx - sim.width // 2
             sy = 270 - sim.height // 2
             img.paste(sim, (sx, sy), sim)
-        py0, py1 = 525, 635
+        py0 = 532
     else:
-        py0, py1 = 275, 405
+        py0 = 300
 
-    cta_txt = "कमेंटमध्ये श्री स्वामी समर्थ लिहा"
-    font_c = ImageFont.truetype(font_path, 42) if font_path else ImageFont.load_default()
+    cta_txt = "श्री स्वामी समर्थ"
+    font_c = ImageFont.truetype(font_path, 52) if font_path else ImageFont.load_default()
     tw = draw.textlength(cta_txt, font=font_c)
-    pw = max(560, int(tw) + 72)
-    draw.rounded_rectangle(
-        [cx - pw // 2, py0, cx + pw // 2, py1],
-        radius=28,
-        fill=(180, 55, 10, 245),
-        outline=(255, 215, 85, 255),
-        width=5,
-    )
-    bbox = draw.textbbox((0, 0), cta_txt, font=font_c)
-    th = bbox[3] - bbox[1]
-    ty = py0 + (py1 - py0 - th) // 2 - bbox[1]
-    draw.text((cx - tw // 2, ty), cta_txt, fill=(255, 245, 210, 255), font=font_c)
+    tx = cx - tw // 2
+    # Clean golden text with subtle dark drop shadow (no highlight strip/pill)
+    draw.text((tx + 2, py0 + 3), cta_txt, fill=(0, 0, 0, 215), font=font_c)
+    draw.text((tx, py0), cta_txt, fill=(255, 228, 120, 255), font=font_c)
 
     img.save(str(out_png), "PNG")
     return out_png
@@ -1286,7 +1279,7 @@ def build_segment_video(
     if zodiac_png and zodiac_png.exists():
         plate_file = out_mp4.with_suffix(".zodiac.png")
         build_zodiac_plate_png(zodiac_png, rashi_label, plate_file, font_path)
-    elif is_intro:
+    elif swami_intro_img:
         plate_file = out_mp4.with_suffix(".swami.png")
         build_swami_intro_plate_png(swami_intro_img, plate_file, font_path)
 
@@ -1339,7 +1332,7 @@ def build_segment_video(
             fc += (
                 f"[{c_idx}:v]scale=720:-1,format=rgba,"
                 f"fade=t=in:st={cta_st:.2f}:d=0.4:alpha=1,fade=t=out:st={card_fade_out:.2f}:d=0.5:alpha=1[cta];"
-                f"[{last_v}][cta]overlay=(W-w)/2:1365:enable='gte(t,{cta_st:.2f})'[vout]"
+                f"[{last_v}][cta]overlay=(W-w)/2:1395:enable='gte(t,{cta_st:.2f})'[vout]"
             )
         else:
             fc += (
@@ -1933,7 +1926,7 @@ def main():
             rashi_label = ""
         show_cta_pill = (is_vertical and idx == total_parts - 1) or (not is_vertical and idx in (7, total_parts - 1))
 
-        swami_img = pick_swami_image() if idx == 0 else None
+        swami_img = pick_swami_image() if (idx == 0 or (is_vertical and idx == total_parts - 1)) else None
         sfx_mp3 = work_dir / f"seg_{idx:02d}_sfx.mp3"
         final_seg_audio = mix_segment_sfx(
             mp3_path, sfx_mp3, duration, is_intro=(idx == 0),
