@@ -189,8 +189,8 @@ def get_target_date(mode: str) -> datetime.datetime:
 
 
 def pick_voice(mode: str, target_date: datetime.datetime) -> tuple[str, str]:
-    """Returns (gemini_voice_name, edge_tts_voice). Always Male voice per user preference."""
-    return ("Charon", "mr-IN-ManoharNeural")
+    """Returns (gemini_voice_name, edge_tts_voice). Always Male voice (Gacrux primary) per user preference."""
+    return ("Gacrux", "mr-IN-ManoharNeural")
 
 
 def pick_background_video() -> Path:
@@ -271,7 +271,7 @@ def fetch_verified_panchang(client: genai.Client, date_str: str, weekday_mr: str
         f"Include Paksha, Tithi with end time, Nakshatra, Yoga, Sunrise, Sunset, Abhijit Muhurat, Rahu Kaal, "
         f"and any Ekadashi/Sankashti/Festival. Keep it concise in pure Marathi."
     )
-    for model_name in ("gemini-3.8-flash", "gemini-2.5-flash"):
+    for model_name in ("gemini-3.5-flash", "gemini-3.5-flash-lite"):
         try:
             resp = client.models.generate_content(
                 model=model_name,
@@ -581,7 +581,7 @@ JSON फॉरमॅट:
 }}
 """
 
-    models_to_try = ["gemini-3.8-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite"]
+    models_to_try = ["gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3.8-flash"]
     last_error = None
     for model_name in models_to_try:
         for attempt in range(3):
@@ -641,51 +641,58 @@ def _apply_audio_mastering(raw_audio: Path, out_audio: Path) -> None:
     )
 
 
-def generate_segment_audio(text: str, gemini_voice: str, edge_voice: str, out_audio: Path, rate: str = "+9%") -> float:
-    """Primary: steady Edge TTS with Echo+Delay+Pitch mastering; Backup: Gemini TTS."""
-    pitch = "-3Hz" if "Aarohi" in edge_voice else "-4Hz"
-    raw_mp3 = out_audio.with_name(f"{out_audio.stem}_raw.mp3")
-    tts_text = prepare_tts_text(text)
+ASTRO_TTS_STYLE = (
+    "calm, authoritative, and reassuring Indian astrologer with clear Marathi diction and steady pacing"
+)
 
-    for attempt in range(3):
-        try:
-            asyncio.run(_edge_tts_save(tts_text, edge_voice, pitch, raw_mp3, rate=rate))
-            _apply_audio_mastering(raw_mp3, out_audio)
-            raw_mp3.unlink(missing_ok=True)
-            return float(MP3(str(out_audio)).info.length)
-        except Exception as e:
-            print(f"Edge TTS attempt {attempt + 1}/3 failed: {e}")
-            if attempt < 2:
-                time.sleep(5 * (attempt + 1))
 
-    print("Falling back to Gemini TTS backup...")
-    api_key = os.environ["GEMINI_API_KEY"]
-    tts_client = genai.Client(
-        api_key=api_key,
-        http_options=types.HttpOptions(
-            api_version="v1beta",
-            timeout=60000,
-            headers={"User-Agent": "aistudio-build"},
-        ),
-    )
-    chunks = _split_text_chunks(text, 750)
+def _extract_audio_bytes_from_interaction(interaction) -> tuple[bytes, str]:
+    """Extracts raw audio bytes and format ('wav' or 'pcm') from a v1beta interactions.create response."""
+    outputs = getattr(interaction, "outputs", None) or []
+    for item in outputs:
+        data = getattr(item, "data", None)
+        mime = (getattr(item, "mime_type", "") or "").lower()
+        if data:
+            raw = data if isinstance(data, bytes) else base64.b64decode(data)
+            fmt = "wav" if ("wav" in mime or raw[:4] == b"RIFF") else "pcm"
+            return raw, fmt
+    raise ValueError("No audio payload found in Gemini interaction outputs")
+
+
+def _synthesize_gemini_interaction_audio(
+    tts_client: genai.Client, tts_text: str, gemini_voice: str, out_audio: Path
+) -> float:
+    """Calls v1beta interactions.create with gemini-3.8-flash-tts (fallback gemini-3.8-flash-lite-tts)."""
+    chunks = _split_text_chunks(tts_text, 900)
     pcm_parts = []
+    last_err = None
     for chunk in chunks:
-        response = tts_client.models.generate_content(
-            model="gemini-3.8-flash-lite-tts",
-            contents=chunk,
-            config=types.GenerateContentConfig(
-                response_modalities=["AUDIO"],
-                speech_config=types.SpeechConfig(
-                    voice_config=types.VoiceConfig(
-                        prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name=gemini_voice)
+        chunk_ok = False
+        for tts_model in ("gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"):
+            for attempt in range(3):
+                try:
+                    interaction = tts_client.interactions.create(
+                        model=tts_model,
+                        input=chunk,
+                        response_format="audio",
+                        speech_metadata={
+                            "voice_name": gemini_voice,
+                            "style": ASTRO_TTS_STYLE,
+                        },
                     )
-                ),
-            ),
-        )
-        inline = response.candidates[0].content.parts[0].inline_data
-        raw = inline.data if isinstance(inline.data, bytes) else base64.b64decode(inline.data)
-        pcm_parts.append(_extract_pcm_from_wav(raw))
+                    raw, _ = _extract_audio_bytes_from_interaction(interaction)
+                    pcm_parts.append(_extract_pcm_from_wav(raw))
+                    chunk_ok = True
+                    break
+                except Exception as exc:
+                    last_err = exc
+                    print(f"Gemini TTS ({tts_model}) attempt {attempt + 1}/3 note: {exc}")
+                    if attempt < 2:
+                        time.sleep(20)
+            if chunk_ok:
+                break
+        if not chunk_ok:
+            raise RuntimeError(f"Gemini TTS chunk failed across models: {last_err}")
 
     wav_tmp = out_audio.with_suffix(".wav")
     with wave.open(str(wav_tmp), "wb") as wf:
@@ -696,6 +703,48 @@ def generate_segment_audio(text: str, gemini_voice: str, edge_voice: str, out_au
     _apply_audio_mastering(wav_tmp, out_audio)
     wav_tmp.unlink(missing_ok=True)
     return float(MP3(str(out_audio)).info.length)
+
+
+def _synthesize_edge_tts_audio(tts_text: str, edge_voice: str, out_audio: Path, rate: str = "+9%") -> float:
+    pitch = "-3Hz" if "Aarohi" in edge_voice else "-4Hz"
+    raw_mp3 = out_audio.with_name(f"{out_audio.stem}_raw.mp3")
+    for attempt in range(3):
+        try:
+            asyncio.run(_edge_tts_save(tts_text, edge_voice, pitch, raw_mp3, rate=rate))
+            _apply_audio_mastering(raw_mp3, out_audio)
+            raw_mp3.unlink(missing_ok=True)
+            return float(MP3(str(out_audio)).info.length)
+        except Exception as e:
+            print(f"Edge TTS attempt {attempt + 1}/3 failed: {e}")
+            if attempt < 2:
+                time.sleep(5 * (attempt + 1))
+    raise RuntimeError("Edge TTS failed after 3 attempts")
+
+
+def generate_segment_audio(
+    text: str,
+    gemini_voice: str,
+    edge_voice: str,
+    out_audio: Path,
+    rate: str = "+9%",
+    force_edge: bool = False,
+) -> tuple[float, bool]:
+    """Primary: Gemini interactions.create (Gacrux); Uniform fallback: Edge TTS (mr-IN-ManoharNeural)."""
+    tts_text = prepare_tts_text(text)
+    if not force_edge:
+        try:
+            api_key = os.environ["GEMINI_API_KEY"]
+            tts_client = genai.Client(
+                api_key=api_key,
+                http_options=types.HttpOptions(api_version="v1beta", timeout=60000),
+            )
+            dur = _synthesize_gemini_interaction_audio(tts_client, tts_text, gemini_voice, out_audio)
+            return dur, False
+        except Exception as e:
+            print(f"Gemini TTS primary failed ({e}); switching entire video uniformly to Edge TTS ({edge_voice})...")
+
+    dur = _synthesize_edge_tts_audio(tts_text, edge_voice, out_audio, rate=rate)
+    return dur, True
 
 
 def wrap_text(draw: ImageDraw.ImageDraw, text: str, font, max_width: int) -> list[str]:
@@ -875,8 +924,10 @@ def render_marathi_thumbnail(
 
 
 def prepare_smooth_background(raw_bg: Path, smooth_bg: Path, is_vertical: bool) -> None:
-    """Creates a slowed (1.45x) smooth background loop; falls back to Ken Burns photo-to-video if needed."""
+    """4-tier safe background generator: 1) Slowed MP4 BG, 2) Existing smooth_bg, 3) Thumbnail photo Ken Burns, 4) Pillow cosmic fallback."""
     width, height = (1080, 1920) if is_vertical else (1920, 1080)
+
+    # Tier 1: Slowed MP4 background video
     if raw_bg and raw_bg.exists():
         res = subprocess.run(
             [
@@ -887,21 +938,58 @@ def prepare_smooth_background(raw_bg: Path, smooth_bg: Path, is_vertical: bool) 
                 "-an",
                 "-c:v", "libx264", "-preset", "ultrafast", "-crf", "24", "-pix_fmt", "yuv420p", "-r", "24",
                 str(smooth_bg),
-            ]
+            ],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         )
         if res.returncode == 0 and smooth_bg.exists():
             return
 
-    # Fallback: Photo-to-Video Ken Burns slow zoom from thumbnail templates
-    photo_candidates = sorted((ASSETS_DIR / "thumbnail_templates").glob("*.*"))
-    photo_bg = random.choice(photo_candidates)
+    # Tier 2: Reuse already-built smooth_bg if present
+    if smooth_bg.exists():
+        return
+
+    # Tier 3: Photo-to-Video Ken Burns slow zoom from thumbnail templates (safe empty check)
+    tpl_dir = ASSETS_DIR / "thumbnail_templates"
+    photo_candidates = sorted(tpl_dir.glob("*.*")) if tpl_dir.exists() else []
+    if photo_candidates:
+        photo_bg = random.choice(photo_candidates)
+        res_p = subprocess.run(
+            [
+                FFMPEG_EXE, "-y", "-loop", "1", "-i", str(photo_bg), "-t", "30",
+                "-vf", f"scale={width*2}:{height*2}:force_original_aspect_ratio=increase,crop={width*2}:{height*2},zoompan=z='min(zoom+0.001,1.15)':d=720:s={width}x{height}:fps=24",
+                "-an", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "24", "-pix_fmt", "yuv420p", str(smooth_bg),
+            ],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+        if res_p.returncode == 0 and smooth_bg.exists():
+            return
+
+    # Tier 4: Guaranteed Pillow cosmic gradient fallback so IndexError never happens even if assets are empty
+    fb_img = smooth_bg.with_name(f"{smooth_bg.stem}_cosmic_fallback.png")
+    img = Image.new("RGB", (width, height), (10, 14, 38))
+    draw = ImageDraw.Draw(img)
+    for y in range(0, height, 8):
+        t = y / max(1, height)
+        r = int(10 + 26 * t)
+        g = int(14 + 16 * (1.0 - abs(t - 0.5) * 2.0))
+        b = int(38 + 34 * (1.0 - t))
+        draw.rectangle([0, y, width, y + 8], fill=(r, g, b))
+    rng = random.Random(42)
+    for _ in range(90):
+        sx = rng.randint(15, width - 15)
+        sy = rng.randint(15, height - 15)
+        sr = rng.randint(2, 4)
+        draw.ellipse([sx - sr, sy - sr, sx + sr, sy + sr], fill=(255, 215, 110))
+    img.save(str(fb_img), "PNG")
+
     subprocess.run(
         [
-            FFMPEG_EXE, "-y", "-loop", "1", "-i", str(photo_bg), "-t", "30",
-            "-vf", f"scale={width*2}:{height*2}:force_original_aspect_ratio=increase,crop={width*2}:{height*2},zoompan=z='min(zoom+0.001,1.15)':d=720:s={width}x{height}:fps=24",
-            "-an", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "24", "-pix_fmt", "yuv420p", str(smooth_bg),
+            FFMPEG_EXE, "-y", "-loop", "1", "-i", str(fb_img), "-t", "20",
+            "-vf", f"scale={width}:{height},setsar=1,format=yuv420p",
+            "-an", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "24", "-pix_fmt", "yuv420p", "-r", "24",
+            str(smooth_bg),
         ],
-        check=True,
+        check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
     )
 
 
@@ -941,15 +1029,7 @@ def mix_segment_sfx(
     sfx_dir = ASSETS_DIR / "sfx"
     events: list[tuple[Path, int, float]] = []
     if is_intro and (sfx_dir / "bell_swami.wav").exists():
-        events.append((sfx_dir / "bell_swami.wav", 0, 0.22))
-    elif is_vertical and (sfx_dir / "pop_short.wav").exists():
-        events.append((sfx_dir / "pop_short.wav", 0, 0.18))
-    elif rashi_idx >= 1 and (sfx_dir / "whoosh_rashi.wav").exists():
-        events.append((sfx_dir / "whoosh_rashi.wav", 0, 0.18))
-        if duration > 5.0 and (sfx_dir / "sparkle_remedy.wav").exists():
-            events.append((sfx_dir / "sparkle_remedy.wav", 4100, 0.16))
-    if show_cta_pill and duration > 3.0 and (sfx_dir / "chime_cta.wav").exists():
-        events.append((sfx_dir / "chime_cta.wav", 2000, 0.16))
+        events.append((sfx_dir / "bell_swami.wav", 0, 0.20))
 
     if not events:
         return voice_mp3
@@ -1030,12 +1110,13 @@ def build_segment_video_remotion(
             rem_silent = out_mp4.with_suffix(".rem.mp4")
             subprocess.run(
                 [
-                    "npx", "--prefix", "remotion", "remotion", "render",
+                    "npx", "remotion", "render",
                     "src/index.ts", "ShortEnergetic", str(rem_silent.resolve()),
                     f"--props={props_file.resolve()}",
                     f"--frames=0-{n_frames - 1}",
                     "--concurrency=2", "--log=error",
                 ],
+                cwd="remotion",
                 check=True,
             )
             subprocess.run(
@@ -1073,13 +1154,14 @@ def build_segment_video_remotion(
         ui_webm = out_mp4.with_suffix(".ui.webm")
         subprocess.run(
             [
-                "npx", "--prefix", "remotion", "remotion", "render",
+                "npx", "remotion", "render",
                 "src/index.ts", "RashiSegment", str(ui_webm.resolve()),
                 f"--props={props_file.resolve()}",
                 f"--frames=0-{ui_frames - 1}",
                 "--image-format=png", "--pixel-format=yuva420p", "--codec=vp8",
                 "--concurrency=2", "--log=error",
             ],
+            cwd="remotion",
             check=True,
         )
         hold_sec = max(0.0, duration - (ui_frames / 24.0))
@@ -1180,21 +1262,13 @@ def build_swami_intro_plate_png(
     cx = 350
 
     if swami_img_path and swami_img_path.exists():
-        # Gold-bordered rounded portrait frame
-        draw.rounded_rectangle(
-            [105, 30, 595, 510],
-            radius=34,
-            fill=(15, 10, 25, 235),
-            outline=(235, 185, 65, 255),
-            width=7,
-        )
         with Image.open(swami_img_path) as sim:
             sim = sim.convert("RGBA")
-            sim.thumbnail((462, 452), Image.Resampling.LANCZOS)
+            sim.thumbnail((490, 500), Image.Resampling.LANCZOS)
             sx = cx - sim.width // 2
-            sy = 270 - sim.height // 2
+            sy = 265 - sim.height // 2
             img.paste(sim, (sx, sy), sim)
-        py0, py1 = 525, 635
+        py0, py1 = 530, 638
     else:
         py0, py1 = 275, 405
 
@@ -1357,35 +1431,18 @@ def assemble_with_music(segment_videos: list[Path], music_mp3: Path | None, out_
     )
 
     if music_mp3 and music_mp3.exists():
-        duck_filter = (
-            "[1:a]volume=0.14[bgm_raw];"
-            "[bgm_raw][0:a]sidechaincompress=threshold=0.02:ratio=6:attack=40:release=350[bgm];"
-            "[0:a][bgm]amix=inputs=2:duration=first:normalize=0[aout]"
-        )
-        res = subprocess.run(
+        subprocess.run(
             [
                 FFMPEG_EXE, "-y",
                 "-i", str(raw_concat),
                 "-stream_loop", "-1", "-i", str(music_mp3),
-                "-filter_complex", duck_filter,
+                "-filter_complex", "[1:a]volume=0.13[bgm];[0:a][bgm]amix=inputs=2:duration=first:normalize=0[aout]",
                 "-map", "0:v", "-map", "[aout]",
                 "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
                 "-shortest", str(out_mp4),
             ],
+            check=True,
         )
-        if res.returncode != 0:
-            subprocess.run(
-                [
-                    FFMPEG_EXE, "-y",
-                    "-i", str(raw_concat),
-                    "-stream_loop", "-1", "-i", str(music_mp3),
-                    "-filter_complex", "[1:a]volume=0.12[bgm];[0:a][bgm]amix=inputs=2:duration=first:normalize=0[aout]",
-                    "-map", "0:v", "-map", "[aout]",
-                    "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
-                    "-shortest", str(out_mp4),
-                ],
-                check=True,
-            )
     else:
         shutil.move(str(raw_concat), str(out_mp4))
 
@@ -1769,9 +1826,12 @@ def main():
     chakra_png = ASSETS_DIR / "deities" / "chakra.png"
     deity_png = ASSETS_DIR / "deities" / deity_filename
     music_files = sorted((ASSETS_DIR / "music").glob("*.mp3"))
-    music_mp3 = music_files[target_date.day % len(music_files)] if music_files else None
+    music_mp3 = random.choice(music_files) if music_files else None
 
-    print(f"Generating {args.mode} for {date_str} ({weekday_mr}) | Deity: {deity_filename} | Voice: {edge_voice}")
+    print(
+        f"Generating {args.mode} for {date_str} ({weekday_mr}) | Deity: {deity_filename} "
+        f"| Primary Voice: {gemini_voice} (Backup: {edge_voice}) | BGM: {music_mp3.name if music_mp3 else 'None'}"
+    )
     send_telegram_alert(
         f"🚀 भाग्यचक्र ({args.mode}) जॉब सुरू झाला आहे!\n"
         f"📅 {date_str} ({weekday_mr})\n"
@@ -1785,7 +1845,7 @@ def main():
             f"JSON द्या: {{\"suvichar\": \"...\", \"tags\": [\"#मराठीसुविचार\", \"#आजचासुविचार\", \"#भाग्यचक्र\", \"#राशीभविष्य\"]}}"
         )
         s_data = None
-        for m_name in ("gemini-3.8-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-2.5-flash"):
+        for m_name in ("gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3.8-flash"):
             for att in range(2):
                 try:
                     s_resp = client.models.generate_content(model=m_name, contents=s_prompt, config={"response_mime_type": "application/json"})
@@ -1851,15 +1911,25 @@ def main():
     if args.mode == "short_1liner":
         audio_files = []
         seg_durations = []
+        use_edge_uniform = False
         hook_mp3 = work_dir / "1l_hook.mp3"
-        seg_durations.append(generate_segment_audio(data["intro_hook"], gemini_voice, edge_voice, hook_mp3, rate="+15%"))
+        d0, fell_back = generate_segment_audio(data["intro_hook"], gemini_voice, edge_voice, hook_mp3, rate="+15%", force_edge=use_edge_uniform)
+        use_edge_uniform = use_edge_uniform or fell_back
+        seg_durations.append(d0)
         audio_files.append(hook_mp3)
         for li, item in enumerate(data.get("lines", [])[:12]):
+            if not use_edge_uniform:
+                time.sleep(8)
             lmp3 = work_dir / f"1l_r_{li:02d}.mp3"
-            seg_durations.append(generate_segment_audio(f"{item['rashi']} राशी. {item['text']}", gemini_voice, edge_voice, lmp3, rate="+15%"))
+            dl, fell_back = generate_segment_audio(f"{item['rashi']} राशी. {item['text']}", gemini_voice, edge_voice, lmp3, rate="+15%", force_edge=use_edge_uniform)
+            use_edge_uniform = use_edge_uniform or fell_back
+            seg_durations.append(dl)
             audio_files.append(lmp3)
+        if not use_edge_uniform:
+            time.sleep(8)
         cta_mp3 = work_dir / "1l_cta.mp3"
-        seg_durations.append(generate_segment_audio(data["outro_cta"], gemini_voice, edge_voice, cta_mp3, rate="+15%"))
+        dc, fell_back = generate_segment_audio(data["outro_cta"], gemini_voice, edge_voice, cta_mp3, rate="+15%", force_edge=use_edge_uniform)
+        seg_durations.append(dc)
         audio_files.append(cta_mp3)
         final_mp4 = work_dir / "final_short_1liner.mp4"
         build_1liner_short_video(raw_bg, chakra_png, date_str, data.get("lines", []), seg_durations, audio_files, music_mp3, final_mp4, font_path)
@@ -1881,8 +1951,11 @@ def main():
     elapsed_sec = 0.0
     parts = data["parts"]
     total_parts = len(parts)
+    use_edge_uniform = False
     for idx, part in enumerate(parts):
         print(f"Part {idx + 1}/{total_parts}: generating audio ({part.get('id', idx)})...")
+        if idx > 0 and not use_edge_uniform:
+            time.sleep(12)
         mp3_path = work_dir / f"seg_{idx:02d}.mp3"
         seg_mp4 = work_dir / f"seg_{idx:02d}.mp4"
 
@@ -1890,7 +1963,17 @@ def main():
             part["heading"] = f"{date_str} ({weekday_mr}) विशेष राशीभविष्य"
         clean_narration = sanitize_marathi_narration(part["narration"])
         seg_rate = "+15%" if is_vertical else "+9%"
-        duration = generate_segment_audio(clean_narration, gemini_voice, edge_voice, mp3_path, rate=seg_rate)
+        duration, fell_back = generate_segment_audio(
+            clean_narration, gemini_voice, edge_voice, mp3_path, rate=seg_rate, force_edge=use_edge_uniform
+        )
+        if fell_back and not use_edge_uniform:
+            use_edge_uniform = True
+            if idx > 0:
+                print("Re-rendering earlier segments with Edge TTS so entire video has one uniform voice...")
+                for prev_i in range(idx):
+                    prev_clean = sanitize_marathi_narration(parts[prev_i]["narration"])
+                    prev_mp3 = work_dir / f"seg_{prev_i:02d}.mp3"
+                    _synthesize_edge_tts_audio(prepare_tts_text(prev_clean), edge_voice, prev_mp3, rate=seg_rate)
         print(f"Part {idx + 1}/{total_parts}: audio ready ({duration:.1f}s), rendering staggered video...")
 
         card_layers, card_pos = render_staggered_card_layers(
