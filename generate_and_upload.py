@@ -1849,8 +1849,8 @@ def main():
 
     now_ist_date = datetime.datetime.now(IST).date()
     effective_mode = args.mode
-    effective_rashi_name = effective_rashi_name
-    effective_target_chars = effective_target_chars
+    effective_rashi_name = args.rashi_name.strip()
+    effective_target_chars = args.target_chars
     if effective_mode == "auto_series_queue":
         resolved = resolve_auto_series_queue(now_ist_date)
         if not resolved:
