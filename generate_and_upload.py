@@ -181,6 +181,32 @@ def find_devanagari_font() -> str:
     return ""
 
 
+RASHI_SHORT_NAMES = [
+    "मेष", "वृषभ", "मिथुन", "कर्क",
+    "सिंह", "कन्या", "तूळ", "वृश्चिक",
+    "धनु", "मकर", "कुंभ", "मीन",
+]
+
+
+def resolve_auto_series_queue(ref_dt: datetime.date) -> tuple[str, str, int] | None:
+    """Maps Dec 15, 2026 .. Jan 8, 2027 to 1 video/day (Jan 2027 Monthly -> 2027 Annual -> Jan 8 Maha Video)."""
+    m_start = datetime.date(2026, 12, 15)
+    m_end = datetime.date(2026, 12, 26)
+    a_start = datetime.date(2026, 12, 27)
+    a_end = datetime.date(2027, 1, 7)
+    maha_day = datetime.date(2027, 1, 8)
+
+    if m_start <= ref_dt <= m_end:
+        idx = (ref_dt - m_start).days
+        return ("monthly_rashi", RASHI_SHORT_NAMES[idx], 12000)
+    if a_start <= ref_dt <= a_end:
+        idx = (ref_dt - a_start).days
+        return ("annual_2027", RASHI_SHORT_NAMES[idx], 12000)
+    if ref_dt == maha_day:
+        return ("mahavideo_2027", "", 34000)
+    return None
+
+
 def get_target_date(mode: str) -> datetime.datetime:
     now_ist = datetime.datetime.now(IST)
     if mode in ("long", "short_1liner", "suvichar_post"):
@@ -659,30 +685,47 @@ def _extract_audio_bytes_from_interaction(interaction) -> tuple[bytes, str]:
     raise ValueError("No audio payload found in Gemini interaction outputs")
 
 
+def _extract_audio_bytes_from_generate_response(resp) -> bytes:
+    """Extracts inline audio bytes from a generate_content response."""
+    candidates = getattr(resp, "candidates", None) or []
+    for cand in candidates:
+        content = getattr(cand, "content", None)
+        for part in (getattr(content, "parts", None) or []):
+            inline = getattr(part, "inline_data", None)
+            data = getattr(inline, "data", None) if inline else None
+            if data:
+                return data if isinstance(data, bytes) else base64.b64decode(data)
+    raise ValueError("No inline audio data found in Gemini generate_content response")
+
+
 def _synthesize_gemini_interaction_audio(
     tts_client: genai.Client, tts_text: str, gemini_voice: str, out_audio: Path
 ) -> float:
-    """Calls v1beta interactions.create with gemini-3.8-flash-tts (fallback gemini-3.8-flash-lite-tts)."""
+    """Synthesizes speech using Gemini native AUDIO modality with voice_name (fallback gemini-3.8-flash-lite-tts)."""
     chunks = _split_text_chunks(tts_text, 2600)
     pcm_parts = []
     last_err = None
     for chunk in chunks:
         chunk_ok = False
+        styled_prompt = f"[{ASTRO_TTS_STYLE}]\n{chunk}"
         for tts_model in ("gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"):
             for attempt in range(3):
                 try:
-                    interaction = tts_client.interactions.create(
+                    resp = tts_client.models.generate_content(
                         model=tts_model,
-                        input=chunk,
-                        response_format="audio",
-                        extra_body={
-                            "speech_metadata": {
-                                "voice_name": gemini_voice,
-                                "style": ASTRO_TTS_STYLE,
-                            }
-                        },
+                        contents=styled_prompt,
+                        config=types.GenerateContentConfig(
+                            response_modalities=["AUDIO"],
+                            speech_config=types.SpeechConfig(
+                                voice_config=types.VoiceConfig(
+                                    prebuilt_voice_config=types.PrebuiltVoiceConfig(
+                                        voice_name=gemini_voice,
+                                    )
+                                )
+                            ),
+                        ),
                     )
-                    raw, _ = _extract_audio_bytes_from_interaction(interaction)
+                    raw = _extract_audio_bytes_from_generate_response(resp)
                     pcm_parts.append(_extract_pcm_from_wav(raw))
                     chunk_ok = True
                     break
@@ -690,7 +733,7 @@ def _synthesize_gemini_interaction_audio(
                     last_err = exc
                     print(f"Gemini TTS ({tts_model}) attempt {attempt + 1}/3 note: {exc}")
                     if attempt < 2:
-                        time.sleep(20)
+                        time.sleep(15)
             if chunk_ok:
                 break
         if not chunk_ok:
@@ -1795,7 +1838,7 @@ def build_1liner_short_video(
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--mode", choices=["long", "weekly", "monthly", "monthly_rashi", "margashirsha_guruvar", "festival", "festival_auto", "annual_2027", "mahavideo_2027", "short_morning", "short_afternoon", "short_1liner", "suvichar_post"], required=True)
+    parser.add_argument("--mode", choices=["long", "weekly", "monthly", "monthly_rashi", "margashirsha_guruvar", "festival", "festival_auto", "annual_2027", "mahavideo_2027", "auto_series_queue", "short_morning", "short_afternoon", "short_1liner", "suvichar_post"], required=True)
     parser.add_argument("--target-chars", type=int, default=13500)
     parser.add_argument("--publish-hour-ist", type=int, default=None)
     parser.add_argument("--publish-minute-ist", type=int, default=30)
@@ -1805,8 +1848,19 @@ def main():
     args = parser.parse_args()
 
     now_ist_date = datetime.datetime.now(IST).date()
+    effective_mode = args.mode
+    effective_rashi_name = effective_rashi_name
+    effective_target_chars = effective_target_chars
+    if effective_mode == "auto_series_queue":
+        resolved = resolve_auto_series_queue(now_ist_date)
+        if not resolved:
+            print(f"No auto_series_queue item scheduled for {now_ist_date}. Exiting cleanly.")
+            return
+        effective_mode, effective_rashi_name, effective_target_chars = resolved
+        print(f"Auto Series Queue resolved for {now_ist_date}: mode={effective_mode}, rashi={effective_rashi_name or 'ALL'}")
+
     special_title_hint = args.festival_name.strip()
-    if args.mode == "festival_auto":
+    if effective_mode == "festival_auto":
         fest_match = get_upcoming_festival(now_ist_date, min_days=2, max_days=2)
         if not fest_match:
             print("No festival is 2 days away today. Skipping festival_auto cleanly.")
@@ -1814,14 +1868,14 @@ def main():
         special_title_hint = fest_match["name"]
         print(f"Auto-triggered festival video (2 days ahead): {special_title_hint}")
 
-    target_date = get_target_date(args.mode)
+    target_date = get_target_date(effective_mode)
     date_str = f"{target_date.day} {MARATHI_MONTHS[target_date.month]} {target_date.year}"
     weekday_idx = target_date.weekday()
     weekday_mr = MARATHI_DAYS[weekday_idx]
     god_name, deity_filename = GOD_NAME_MAPPING[weekday_idx]
     dedication_line, deity_chant = WEEKDAY_DEVOTION_MAPPING[weekday_idx]
-    gemini_voice, edge_voice = pick_voice(args.mode, target_date)
-    is_vertical = args.mode in ("short_morning", "short_afternoon")
+    gemini_voice, edge_voice = pick_voice(effective_mode, target_date)
+    is_vertical = effective_mode in ("short_morning", "short_afternoon")
     font_path = find_devanagari_font()
 
     raw_bg = pick_background_video()
@@ -1831,15 +1885,15 @@ def main():
     music_mp3 = random.choice(music_files) if music_files else None
 
     print(
-        f"Generating {args.mode} for {date_str} ({weekday_mr}) | Deity: {deity_filename} "
+        f"Generating {effective_mode} for {date_str} ({weekday_mr}) | Deity: {deity_filename} "
         f"| Primary Voice: {gemini_voice} (Backup: {edge_voice}) | BGM: {music_mp3.name if music_mp3 else 'None'}"
     )
     send_telegram_alert(
-        f"🚀 भाग्यचक्र ({args.mode}) जॉब सुरू झाला आहे!\n"
+        f"🚀 भाग्यचक्र ({effective_mode}) जॉब सुरू झाला आहे!\n"
         f"📅 {date_str} ({weekday_mr})\n"
         f"⏳ व्हिडिओ तयार होत आहे..."
     )
-    if args.mode == "suvichar_post":
+    if effective_mode == "suvichar_post":
         api_key = os.environ["GEMINI_API_KEY"]
         client = genai.Client(api_key=api_key, http_options=types.HttpOptions(timeout=60000))
         s_prompt = (
@@ -1899,18 +1953,18 @@ def main():
     else:
         upcoming_festival_note = month_transition_note
     data = generate_content_with_gemini(
-        args.mode, date_str, weekday_mr, god_name, args.target_chars,
+        effective_mode, date_str, weekday_mr, god_name, effective_target_chars,
         dedication_line=dedication_line,
         deity_chant=deity_chant,
         upcoming_festival_note=upcoming_festival_note,
         special_title_hint=special_title_hint,
-        rashi_focus=args.rashi_name.strip(),
+        rashi_focus=effective_rashi_name,
         target_dt=target_date.date(),
     )
 
     work_dir = Path("build_tmp")
     work_dir.mkdir(exist_ok=True)
-    if args.mode == "short_1liner":
+    if effective_mode == "short_1liner":
         audio_files = []
         seg_durations = []
         use_edge_uniform = False
@@ -1961,7 +2015,7 @@ def main():
         mp3_path = work_dir / f"seg_{idx:02d}.mp3"
         seg_mp4 = work_dir / f"seg_{idx:02d}.mp4"
 
-        if args.mode == "long" and idx == 0:
+        if effective_mode == "long" and idx == 0:
             part["heading"] = f"{date_str} ({weekday_mr}) विशेष राशीभविष्य"
         clean_narration = sanitize_marathi_narration(part["narration"])
         seg_rate = "+15%" if is_vertical else "+9%"
@@ -2021,11 +2075,11 @@ def main():
         elapsed_sec += duration
         segment_videos.append(seg_mp4)
 
-    final_mp4 = work_dir / f"final_{args.mode}.mp4"
+    final_mp4 = work_dir / f"final_{effective_mode}.mp4"
     assemble_with_music(segment_videos, music_mp3, final_mp4)
 
     thumb_path = None
-    if args.mode in ("long", "weekly", "monthly", "festival", "festival_auto", "annual_2027", "mahavideo_2027"):
+    if effective_mode in ("long", "weekly", "monthly", "festival", "festival_auto", "annual_2027", "mahavideo_2027"):
         thumb_path = work_dir / "thumbnail.png"
         render_marathi_thumbnail(
             date_str,
@@ -2036,8 +2090,8 @@ def main():
             thumb_path,
             font_path,
             festival_badge=data.get("festival_badge", ""),
-            mode=args.mode,
-            special_heading=special_title_hint or ("२०२७ वार्षिक राशीभविष्य" if args.mode == "annual_2027" else ""),
+            mode=effective_mode,
+            special_heading=special_title_hint or ("२०२७ वार्षिक राशीभविष्य" if effective_mode == "annual_2027" else ""),
         )
 
     if args.dry_run:
@@ -2045,7 +2099,7 @@ def main():
         return
 
     description_text = data["description"]
-    if args.mode in ("long", "weekly", "festival", "festival_auto", "annual_2027") and chapters:
+    if effective_mode in ("long", "weekly", "festival", "festival_auto", "annual_2027") and chapters:
         description_text = f"{description_text}\n\n⏱️ आजच्या राशीभविष्याचे भाग (Chapters):\n" + "\n".join(chapters)
 
     publish_at_utc = compute_publish_at_utc(args.publish_hour_ist, args.publish_minute_ist)
@@ -2056,7 +2110,7 @@ def main():
     sched_text = f"{args.publish_hour_ist}:{args.publish_minute_ist:02d} IST" if publish_at_utc else "लगेच (Public)"
     print(f"Uploaded successfully! Scheduled={publish_at_utc} | {yt_url}")
     send_telegram_alert(
-        f"✅ भाग्यचक्र ({args.mode}) व्हिडिओ अपलोड झाला!\n"
+        f"✅ भाग्यचक्र ({effective_mode}) व्हिडिओ अपलोड झाला!\n"
         f"📅 {date_str} ({weekday_mr})\n"
         f"🎬 {data['title']}\n"
         f"🕒 पब्लिश वेळ: {sched_text}\n"

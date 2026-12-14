@@ -2,6 +2,8 @@ name: Daily Long Rashibhavishya
 
 on:
   workflow_dispatch:
+  schedule:
+    - cron: "47 6 * * *"
 
 jobs:
   build_and_upload:
@@ -35,9 +37,9 @@ jobs:
           path: |
             remotion/node_modules
             .remotion
-          key: remotion-v82-${{ runner.os }}-${{ hashFiles('remotion/package.json') }}
+          key: remotion-v83-${{ runner.os }}-${{ hashFiles('remotion/package.json') }}
           restore-keys: |
-            remotion-v82-${{ runner.os }}-
+            remotion-v83-${{ runner.os }}-
 
       - name: Install Remotion dependencies & browser if missing
         run: |
@@ -56,7 +58,7 @@ jobs:
           YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-        run: python -u generate_and_upload.py --mode long --target-chars 14500
+        run: python -u generate_and_upload.py --mode long --target-chars 14500 --publish-hour-ist 19 --publish-minute-ist 30
 
       - name: Notify Telegram on failure or cancellation
         if: failure() || cancelled()
