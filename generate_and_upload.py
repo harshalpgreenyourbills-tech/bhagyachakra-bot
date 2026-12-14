@@ -924,8 +924,10 @@ def render_marathi_thumbnail(
 
 
 def prepare_smooth_background(raw_bg: Path, smooth_bg: Path, is_vertical: bool) -> None:
-    """Creates a slowed (1.45x) smooth background loop; falls back to Ken Burns photo-to-video if needed."""
+    """4-tier safe background generator: 1) Slowed MP4 BG, 2) Existing smooth_bg, 3) Thumbnail photo Ken Burns, 4) Pillow cosmic fallback."""
     width, height = (1080, 1920) if is_vertical else (1920, 1080)
+
+    # Tier 1: Slowed MP4 background video
     if raw_bg and raw_bg.exists():
         res = subprocess.run(
             [
@@ -936,21 +938,58 @@ def prepare_smooth_background(raw_bg: Path, smooth_bg: Path, is_vertical: bool) 
                 "-an",
                 "-c:v", "libx264", "-preset", "ultrafast", "-crf", "24", "-pix_fmt", "yuv420p", "-r", "24",
                 str(smooth_bg),
-            ]
+            ],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         )
         if res.returncode == 0 and smooth_bg.exists():
             return
 
-    # Fallback: Photo-to-Video Ken Burns slow zoom from thumbnail templates
-    photo_candidates = sorted((ASSETS_DIR / "thumbnail_templates").glob("*.*"))
-    photo_bg = random.choice(photo_candidates)
+    # Tier 2: Reuse already-built smooth_bg if present
+    if smooth_bg.exists():
+        return
+
+    # Tier 3: Photo-to-Video Ken Burns slow zoom from thumbnail templates (safe empty check)
+    tpl_dir = ASSETS_DIR / "thumbnail_templates"
+    photo_candidates = sorted(tpl_dir.glob("*.*")) if tpl_dir.exists() else []
+    if photo_candidates:
+        photo_bg = random.choice(photo_candidates)
+        res_p = subprocess.run(
+            [
+                FFMPEG_EXE, "-y", "-loop", "1", "-i", str(photo_bg), "-t", "30",
+                "-vf", f"scale={width*2}:{height*2}:force_original_aspect_ratio=increase,crop={width*2}:{height*2},zoompan=z='min(zoom+0.001,1.15)':d=720:s={width}x{height}:fps=24",
+                "-an", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "24", "-pix_fmt", "yuv420p", str(smooth_bg),
+            ],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+        if res_p.returncode == 0 and smooth_bg.exists():
+            return
+
+    # Tier 4: Guaranteed Pillow cosmic gradient fallback so IndexError never happens even if assets are empty
+    fb_img = smooth_bg.with_name(f"{smooth_bg.stem}_cosmic_fallback.png")
+    img = Image.new("RGB", (width, height), (10, 14, 38))
+    draw = ImageDraw.Draw(img)
+    for y in range(0, height, 8):
+        t = y / max(1, height)
+        r = int(10 + 26 * t)
+        g = int(14 + 16 * (1.0 - abs(t - 0.5) * 2.0))
+        b = int(38 + 34 * (1.0 - t))
+        draw.rectangle([0, y, width, y + 8], fill=(r, g, b))
+    rng = random.Random(42)
+    for _ in range(90):
+        sx = rng.randint(15, width - 15)
+        sy = rng.randint(15, height - 15)
+        sr = rng.randint(2, 4)
+        draw.ellipse([sx - sr, sy - sr, sx + sr, sy + sr], fill=(255, 215, 110))
+    img.save(str(fb_img), "PNG")
+
     subprocess.run(
         [
-            FFMPEG_EXE, "-y", "-loop", "1", "-i", str(photo_bg), "-t", "30",
-            "-vf", f"scale={width*2}:{height*2}:force_original_aspect_ratio=increase,crop={width*2}:{height*2},zoompan=z='min(zoom+0.001,1.15)':d=720:s={width}x{height}:fps=24",
-            "-an", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "24", "-pix_fmt", "yuv420p", str(smooth_bg),
+            FFMPEG_EXE, "-y", "-loop", "1", "-i", str(fb_img), "-t", "20",
+            "-vf", f"scale={width}:{height},setsar=1,format=yuv420p",
+            "-an", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "24", "-pix_fmt", "yuv420p", "-r", "24",
+            str(smooth_bg),
         ],
-        check=True,
+        check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
     )
 
 
