@@ -663,7 +663,7 @@ def _synthesize_gemini_interaction_audio(
     tts_client: genai.Client, tts_text: str, gemini_voice: str, out_audio: Path
 ) -> float:
     """Calls v1beta interactions.create with gemini-3.8-flash-tts (fallback gemini-3.8-flash-lite-tts)."""
-    chunks = _split_text_chunks(tts_text, 900)
+    chunks = _split_text_chunks(tts_text, 2600)
     pcm_parts = []
     last_err = None
     for chunk in chunks:
@@ -675,9 +675,11 @@ def _synthesize_gemini_interaction_audio(
                         model=tts_model,
                         input=chunk,
                         response_format="audio",
-                        speech_metadata={
-                            "voice_name": gemini_voice,
-                            "style": ASTRO_TTS_STYLE,
+                        extra_body={
+                            "speech_metadata": {
+                                "voice_name": gemini_voice,
+                                "style": ASTRO_TTS_STYLE,
+                            }
                         },
                     )
                     raw, _ = _extract_audio_bytes_from_interaction(interaction)
@@ -1426,7 +1428,7 @@ def assemble_with_music(segment_videos: list[Path], music_mp3: Path | None, out_
 
     raw_concat = out_mp4.parent / "raw_concat.mp4"
     subprocess.run(
-        [FFMPEG_EXE, "-y", "-f", "concat", "-safe", "0", "-i", str(concat_file), "-c", "copy", str(raw_concat)],
+        [FFMPEG_EXE, "-y", "-f", "concat", "-safe", "0", "-i", str(concat_file), "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", str(raw_concat)],
         check=True,
     )
 
@@ -1745,7 +1747,7 @@ def build_1liner_short_video(
         for ap in audio_files:
             af.write(f"file '{ap.resolve()}'\n")
     voice_mp3 = work_dir / "1liner_voice.mp3"
-    subprocess.run([FFMPEG_EXE, "-y", "-f", "concat", "-safe", "0", "-i", str(aconcat), "-c", "copy", str(voice_mp3)], check=True)
+    subprocess.run([FFMPEG_EXE, "-y", "-f", "concat", "-safe", "0", "-i", str(aconcat), "-c:a", "libmp3lame", "-b:a", "192k", str(voice_mp3)], check=True)
     total_dur = sum(seg_durations)
 
     # Assemble single 1080x1920 Short with line-by-line overlay + rotating chakra + subscribe pill
@@ -1919,7 +1921,7 @@ def main():
         audio_files.append(hook_mp3)
         for li, item in enumerate(data.get("lines", [])[:12]):
             if not use_edge_uniform:
-                time.sleep(8)
+                time.sleep(2)
             lmp3 = work_dir / f"1l_r_{li:02d}.mp3"
             dl, fell_back = generate_segment_audio(f"{item['rashi']} राशी. {item['text']}", gemini_voice, edge_voice, lmp3, rate="+15%", force_edge=use_edge_uniform)
             use_edge_uniform = use_edge_uniform or fell_back

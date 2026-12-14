@@ -1,0 +1,14 @@
+# Temporary & build artifacts (never commit heavy generated media or caches)
+build_tmp/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+.env
+*.log
+
+# Remotion local build & browser cache (handled via GitHub Actions cache)
+remotion/node_modules/
+remotion/build/
+.remotion/
