@@ -226,44 +226,24 @@ export const RashiSegmentComp: React.FC<SegmentProps> = (props) => {
           style={{
             position: "absolute",
             left: 70,
-            top: 85,
+            top: 72,
             display: "flex",
             flexDirection: "column",
             alignItems: "center",
-            gap: 16,
+            gap: 12,
             transform: `scale(${plateScale})`,
           }}
         >
-          <div
-            style={{
-              padding: "10px 30px",
-              borderRadius: 24,
-              background: "linear-gradient(90deg, #B71C1C, #E65100)",
-              border: "3px solid #FFD54F",
-              color: "#FFF8E1",
-              fontSize: 38,
-              fontWeight: 800,
-              fontFamily: "'Noto Sans Devanagari', sans-serif",
-              boxShadow: "0 0 28px rgba(255, 213, 79, 0.7)",
-            }}
-          >
-            ॥ श्री स्वामी समर्थ ॥
-          </div>
           {props.swamiUrl ? (
-            <div
+            <Img
+              src={props.swamiUrl}
               style={{
-                padding: 8,
-                borderRadius: 28,
-                backgroundColor: "rgba(10, 14, 35, 0.9)",
-                border: "5px solid #EBB941",
-                boxShadow: "0 0 36px rgba(235, 185, 65, 0.65)",
+                width: 390,
+                height: 445,
+                objectFit: "contain",
+                filter: "drop-shadow(0 0 24px rgba(255, 215, 85, 0.78))",
               }}
-            >
-              <Img
-                src={props.swamiUrl}
-                style={{ width: 320, height: 300, objectFit: "cover", borderRadius: 20 }}
-              />
-            </div>
+            />
           ) : null}
           <div
             style={{

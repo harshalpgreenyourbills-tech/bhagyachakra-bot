@@ -43,6 +43,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
+      - name: Cache Remotion & Headless Browser
+        uses: actions/cache@v4
+        with:
+          path: |
+            remotion/node_modules
+            .remotion
+          key: remotion-v8-${{ runner.os }}-${{ hashFiles('remotion/package.json') }}
       - name: Install Remotion & Headless Browser
         run: |
           if [ -d "remotion" ]; then
