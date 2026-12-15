@@ -2,8 +2,6 @@ name: Weekly Rashibhavishya (Friday Weekly Special (Publish 5:00 PM IST))
 
 on:
   workflow_dispatch:
-  schedule:
-    - cron: "0 8 * * 5"
 
 jobs:
   build_and_upload:

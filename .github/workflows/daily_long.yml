@@ -2,8 +2,6 @@ name: Daily Long Rashibhavishya
 
 on:
   workflow_dispatch:
-  schedule:
-    - cron: "47 6 * * *"
 
 jobs:
   build_and_upload:

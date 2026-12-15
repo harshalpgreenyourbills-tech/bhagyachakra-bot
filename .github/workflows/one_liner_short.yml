@@ -2,8 +2,6 @@ name: Daily 1-Liner 12 Rashi Short (8:00 PM IST)
 
 on:
   workflow_dispatch:
-  schedule:
-    - cron: "30 13 * * *"
 
 jobs:
   build_and_upload:

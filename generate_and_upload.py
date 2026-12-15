@@ -198,10 +198,10 @@ def resolve_auto_series_queue(ref_dt: datetime.date) -> tuple[str, str, int] | N
 
     if m_start <= ref_dt <= m_end:
         idx = (ref_dt - m_start).days
-        return ("monthly_rashi", RASHI_SHORT_NAMES[idx], 12000)
+        return ("monthly_rashi", RASHI_SHORT_NAMES[idx], 14500)
     if a_start <= ref_dt <= a_end:
         idx = (ref_dt - a_start).days
-        return ("annual_2027", RASHI_SHORT_NAMES[idx], 12000)
+        return ("annual_2027", RASHI_SHORT_NAMES[idx], 14500)
     if ref_dt == maha_day:
         return ("mahavideo_2027", "", 34000)
     return None
@@ -510,32 +510,35 @@ JSON फॉरमॅटमध्ये title, festival_badge ("२०२७ व�
         next_m_dt = (target_dt or datetime.date.today()).replace(day=28) + datetime.timedelta(days=5)
         next_m_name = f"{MARATHI_MONTHS[next_m_dt.month]} {next_m_dt.year}"
         prompt = f"""
-तुम्ही 'भाग्यचक्र' YouTube चॅनेलसाठी '{r_label} राशीचे {next_m_name} मासिक राशीभविष्य' हा १० ते १२ मिनिटांचा विशेष स्वतंत्र व्हिडिओ (अंदाजे {target_chars} अक्षरे) लिहीत आहात.
-सुरुवात "नमस्कार" ने न करता थेट **"श्री स्वामी समर्थ!"** ने करा व कमेंटमध्ये "श्री स्वामी समर्थ" लिहिण्यास सांगा.
-शुद्ध नैसर्गिक मराठीत, संख्या व तारखा शब्दांत लिहून ८ भागांत JSON द्या:
-1. intro (सस्पेन्स हुक: {next_m_name} मध्ये {r_label} राशीसाठी सर्वात मोठा बदल),
-2. graha_sthiti (या महिन्यातील मुख्य ग्रहस्थिती),
-3. career_business (नोकरी, करिअर व व्यवसाय),
-4. money_property (आर्थिक स्थिती, धनलाभ व गुंतवणूक),
-5. family_love (कौटुंबिक, प्रेम व वैवाहिक जीवन),
-6. health_education (आरोग्य व शिक्षण),
-7. lucky_dates_upay (या महिन्यातील शुभ तारखा, अशुभ तारखा आणि अचूक विशेष उपाय),
-8. extro (आभार व सबस्क्राईब आवाहन + "{deity_chant}").
-JSON मध्ये title ("{r_label} राशी {next_m_name} मासिक राशीभविष्य | मोठा बदल व उपाय | Bhagya Chakra"), festival_badge ("{next_m_name}"), description, tags, parts (प्रत्येक part मध्ये id, rashi_index, heading, highlights [३ मुद्दे], narration) द्या.
+तुम्ही 'भाग्यचक्र' YouTube चॅनेलसाठी '{r_label} राशीचे {next_m_name} मासिक राशीभविष्य' हा **किमान १० ते १३ मिनिटांचा** सखोल, सविस्तर स्वतंत्र व्हिडिओ (एकूण किमान {max(target_chars, 14500)} अक्षरे) लिहीत आहात.
+महत्त्वाचे लांबीचे नियम:
+- हा व्हिडिओ ७–८ मिनिटांत संपू नये; एकूण १० ते १३ मिनिटे पूर्ण होण्यासाठी **भाग २ ते भाग ७ या प्रत्येक भागात किमान १,७५० ते २,००० अक्षरे (सुमारे ९०–११० सेकंद बोलण्याइतका सविस्तर, उदाहरणांसह मराठी मजकूर)** लिहा.
+- सुरुवात "नमस्कार" ने न करता थेट **"श्री स्वामी समर्थ!"** ने करा व कमेंटमध्ये "श्री स्वामी समर्थ" लिहिण्यास सांगा.
+- शुद्ध नैसर्गिक मराठीत, संख्या व तारखा उच्चाराप्रमाणे पूर्ण शब्दांत लिहून ८ भागांत JSON द्या (heading/highlights मध्ये इमोजी नकोत):
+1. intro (६० सेकंद — सस्पेन्स हुक: {next_m_name} मध्ये {r_label} राशीसाठी सर्वात मोठा बदल व ३ महत्त्वाचे संकेत),
+2. graha_sthiti (९५ सेकंद — या महिन्यातील सूर्य, मंगळ, बुध, गुरू, शुक्र, शनी व राहू-केतू गोचर आणि {r_label} राशीवरील प्रभाव),
+3. career_business (१०० सेकंद — नोकरीतील संधी, पदोन्नती, बदली, नवीन व्यवसाय, भागीदारी व कोणत्या तारखांना सावध राहावे),
+4. money_property (१०० सेकंद — आर्थिक स्थिती, अचानक धनलाभ, अडकलेले पैसे, जमीन/घर/वाहन खरेदी व गुंतवणुकीचे नियम),
+5. family_love (९५ सेकंद — कौटुंबिक वातावरण, जोडीदाराशी नाते, प्रेमजीवन, विवाह योग व संवादाचे महत्त्व),
+6. health_education (९० सेकंद — आरोग्य, दिनचर्या, आहार, विद्यार्थी व स्पर्धा परीक्षा देणाऱ्यांसाठी मार्गदर्शन),
+7. lucky_dates_upay (९५ सेकंद — या महिन्यातील शुभ तारखा, अशुभ तारखा आणि {r_label} राशीसाठी ३ अत्यंत प्रभावी विशेष उपाय),
+8. extro (३० सेकंद — आभार व सबस्क्राईब आवाहन + "{deity_chant}").
+JSON मध्ये title ("{r_label} राशी {next_m_name} मासिक राशीभविष्य | मोठा बदल व उपाय | Bhagya Chakra"), festival_badge ("{next_m_name}"), description, tags, parts (प्रत्येक part मध्ये id, rashi_index=0, heading, highlights [३ मुद्दे], topics [यांपैकी २-३: money, career, business, travel, education, family, health, property, warning, remedy], narration) द्या.
 """
     elif mode == "margashirsha_guruvar":
         prompt = f"""
-तुम्ही 'भाग्यचक्र' YouTube चॅनेलसाठी 'मार्गशीर्ष गुरुवार महालक्ष्मी व्रत विशेष' हा ४ ते ५ मिनिटांचा अत्यंत प्रभावी व प्रेक्षकांना खिळवून ठेवणारा व्हिडिओ (अंदाजे {target_chars} अक्षरे) लिहीत आहात.
+तुम्ही 'भाग्यचक्र' YouTube चॅनेलसाठी 'मार्गशीर्ष गुरुवार महालक्ष्मी व्रत विशेष' हा **किमान ४.५ ते ६ मिनिटांचा** अत्यंत प्रभावी व प्रेक्षकांना खिळवून ठेवणारा व्हिडिओ (एकूण किमान ५,८०० ते ६,८०० अक्षरे) लिहीत आहात.
 संदर्भ दिनांक: {date_str} | पंचांग: {panchang_facts}
+महत्त्वाचे लांबीचे नियम: हा व्हिडिओ २.५–३ मिनिटांत संपू नये; ४.५ ते ६ मिनिटे पूर्ण होण्यासाठी **भाग २ ते भाग ५ या प्रत्येक भागात किमान १,०५० ते १,२५० अक्षरे (सुमारे ५५–६५ सेकंद बोलण्याइतका सविस्तर मराठी मजकूर)** लिहा.
 सुरुवात "नमस्कार" ने न करता थेट **"श्री स्वामी समर्थ!"** ने करा व कमेंटमध्ये "श्री स्वामी समर्थ" तसेच "जय महालक्ष्मी" लिहिण्यास सांगा.
-शुद्ध नैसर्गिक मराठीत, ६ भागांत JSON द्या जेणेकरून भाविक शेवटपर्यंत खिळून राहतील:
-1. intro (सस्पेन्स हुक: या गुरुवारी पूजेत ही एक चूक अजिबात करू नका, अन्यथा व्रताचे पूर्ण फळ मिळत नाही),
-2. sthapana_vidhi (कलश व महालक्ष्मी स्थापनेची अचूक व सोपी पद्धत),
-3. phool_naivedya (या गुरुवारी कोणते फूल व कोणता नैवेद्य अर्पण केल्यास लक्ष्मी प्रसन्न होते),
-4. stotra_niyam (महालक्ष्मी अष्टक की श्री सूक्त — नक्की कधी व कसे वाचावे),
-5. vishesh_upay (गुरुवारचा १ गुप्त व प्रभावी धनलाभ उपाय + काय टाळावे),
-6. extro (आभार, शेअर आवाहन व "जय महालक्ष्मी" जयघोष).
-JSON मध्ये title ("मार्गशीर्ष गुरुवार महालक्ष्मी व्रत संपूर्ण विधी व खास उपाय | ही चूक टाळा | Bhagya Chakra"), festival_badge ("मार्गशीर्ष गुरुवार"), description, tags, parts (rashi_index=0, heading, highlights [३ मुद्दे], narration) द्या.
+शुद्ध नैसर्गिक मराठीत, ६ भागांत JSON द्या:
+1. intro (४० सेकंद — सस्पेन्स हुक: या मार्गशीर्ष गुरुवारी महालक्ष्मी पूजेत ही एक चूक अजिबात करू नका, अन्यथा व्रताचे पूर्ण फळ मिळत नाही),
+2. sthapana_vidhi (६० सेकंद — सकाळची स्वच्छता, चौरंग, तांदूळ/गहू रास, तांब्याचा कलश, आंब्याची पाने, नारळ व महालक्ष्मी स्थापनेची संपूर्ण पद्धत),
+3. phool_naivedya (६० सेकंद — या गुरुवारी महालक्ष्मी मातेला कोणते फूल, फळ व नैवेद्य अर्पण केल्यास अखंड लक्ष्मी कृपा होते आणि संध्याकाळची आरती कशी करावी),
+4. stotra_niyam (६० सेकंद — महालक्ष्मी अष्टक, श्री सूक्त आणि महालक्ष्मी व्रत कथा कधी व कोणत्या नियमाने वाचावी),
+5. vishesh_upay (६० सेकंद — गुरुवारचा अत्यंत प्रभावी धनलाभ व कर्जमुक्ती उपाय, सुवासिनींना हळदी-कुंकू व काय टाळावे),
+6. extro (२५ सेकंद — आभार, शेअर आवाहन व "जय महालक्ष्मी" जयघोष).
+JSON मध्ये title ("मार्गशीर्ष गुरुवार महालक्ष्मी व्रत संपूर्ण विधी व खास उपाय | ही चूक टाळा | Bhagya Chakra"), festival_badge ("मार्गशीर्ष गुरुवार"), description, tags, parts (rashi_index=0, heading, highlights [३ मुद्दे], topics ["remedy", "family", "money"], narration) द्या.
 """
     elif mode == "mahavideo_2027":
         prompt = f"""
@@ -897,7 +900,7 @@ def render_marathi_thumbnail(
             draw.text((640, 525), "१२ राशी व महाउपाय", fill=(120, 245, 160, 255), stroke_width=4, stroke_fill=(10, 15, 20, 255), font=f_sub)
             img.convert("RGB").save(str(out_png), "PNG", quality=95)
             return
-    elif mode in ("festival", "festival_auto", "annual_2027"):
+    elif mode in ("festival", "festival_auto", "annual_2027", "monthly", "monthly_rashi", "margashirsha_guruvar", "mahavideo_2027"):
         tpl_file = ASSETS_DIR / "thumbnail_templates" / "FESTIVAL_SPECIAL.jpg"
         if tpl_file.exists():
             img = Image.open(tpl_file).convert("RGBA").resize((width, height), Image.Resampling.LANCZOS)
@@ -1114,9 +1117,52 @@ def _to_http_url(base_url: str, p: Path | None) -> str:
         return ""
 
 
+TOPIC_BADGE_LABELS = {
+    "money": ("धनलाभ व गुंतवणूक", (255, 200, 45)),
+    "career": ("नोकरी व करिअर", (90, 200, 255)),
+    "business": ("व्यवसाय व प्रगती", (110, 235, 165)),
+    "travel": ("प्रवास व परदेश योग", (140, 190, 255)),
+    "education": ("शिक्षण व स्पर्धा परीक्षा", (255, 175, 95)),
+    "family": ("कुटुंब व प्रेमजीवन", (255, 135, 175)),
+    "health": ("आरोग्य व मानसिक शांतता", (120, 240, 180)),
+    "property": ("वास्तू व वाहन खरेदी", (235, 195, 110)),
+    "warning": ("विशेष सावधगिरी", (255, 115, 115)),
+    "remedy": ("अचूक विशेष उपाय", (255, 215, 75)),
+}
+
+
+def build_topic_visual_png(topics: list[str], out_png: Path, font_path: str) -> Path:
+    """Renders clean golden-bordered topic motion-style visual badge when deity photo is omitted in series videos."""
+    w, h = 540, 540
+    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(img)
+    cx, cy = w // 2, h // 2
+    draw.ellipse([cx - 215, cy - 215, cx + 215, cy + 215], fill=(12, 18, 44, 215), outline=(235, 185, 65, 245), width=6)
+    draw.ellipse([cx - 182, cy - 182, cx + 182, cy + 182], outline=(255, 225, 120, 160), width=3)
+
+    active = [t for t in (topics or []) if t in TOPIC_BADGE_LABELS][:3] or ["money", "career", "remedy"]
+    f_hdr = ImageFont.truetype(font_path, 38) if font_path else ImageFont.load_default()
+    f_item = ImageFont.truetype(font_path, 32) if font_path else ImageFont.load_default()
+
+    hdr = "विशेष संकेत"
+    htw = draw.textlength(hdr, font=f_hdr)
+    draw.text((cx - htw / 2, 95), hdr, fill=(255, 222, 110, 255), font=f_hdr)
+
+    py = 168
+    for tk in active:
+        lbl, col = TOPIC_BADGE_LABELS[tk]
+        draw.rounded_rectangle([65, py, w - 65, py + 68], radius=20, fill=(22, 30, 68, 235), outline=(*col, 235), width=3)
+        tw = draw.textlength(lbl, font=f_item)
+        draw.text((cx - tw / 2, py + 15), lbl, fill=(255, 255, 255, 255), font=f_item)
+        py += 86
+
+    img.save(str(out_png), "PNG")
+    return out_png
+
+
 def build_segment_video_remotion(
     smooth_bg: Path,
-    deity_png: Path,
+    deity_png: Path | None,
     chakra_png: Path,
     zodiac_png: Path | None,
     swami_img: Path | None,
@@ -1128,6 +1174,7 @@ def build_segment_video_remotion(
     is_vertical: bool,
     is_intro: bool,
     show_cta_pill: bool,
+    font_path: str = "",
 ) -> bool:
     """Renders Remotion motion graphics (full Short or 7s transparent UI overlay + FFmpeg continuous BG)."""
     if not remotion_is_available():
@@ -1174,9 +1221,10 @@ def build_segment_video_remotion(
             rem_silent.unlink(missing_ok=True)
             return True
 
-        # Landscape Long/Weekly/Monthly/Guruvar: render 7s (168 frames) of transparent Remotion UI overlay
-        # then hold final frame cleanly over continuously moving Pixabay BG + rotating chakra + deity in FFmpeg!
-        ui_frames = min(168, max(48, int(round(duration * 24))))
+        # Landscape Long/Weekly/Monthly/Guruvar: render transparent Remotion UI overlay
+        # with dynamic duration awareness so text/cards stagger naturally across the segment
+        ui_frames = min(240, max(48, int(round(duration * 24))))
+        seg_topics = part.get("topics") or (["money", "career", "remedy"] if rashi_idx >= 1 else ["money", "remedy"])
         props = {
             "bgVideoUrl": "",
             "chakraUrl": "",
@@ -1187,13 +1235,14 @@ def build_segment_video_remotion(
             "rashiLabel": rashi_label,
             "heading": clean_marathi_text(part.get("heading", "")),
             "highlights": [clean_marathi_text(h) for h in part.get("highlights", [])[:3]],
-            "topics": part.get("topics", ["money", "career", "remedy"] if rashi_idx >= 1 else []),
+            "topics": seg_topics,
             "scores": part.get("scores", {"health": 82, "wealth": 88, "love": 80}),
             "luckyColorName": clean_marathi_text(part.get("lucky_color_name", "पिवळा")),
             "luckyColorHex": part.get("lucky_color_hex", "#FFD54F"),
             "luckyNumber": clean_marathi_text(str(part.get("lucky_number", "९"))),
             "isIntro": is_intro,
             "showCta": show_cta_pill,
+            "durationSec": round(duration, 2),
         }
         props_file.write_text(json.dumps(props, ensure_ascii=False), encoding="utf-8")
         ui_webm = out_mp4.with_suffix(".ui.webm")
@@ -1211,17 +1260,28 @@ def build_segment_video_remotion(
         )
         hold_sec = max(0.0, duration - (ui_frames / 24.0))
         fade_out_st = max(0.8, duration - 0.8)
+        has_deity = bool(deity_png and deity_png.exists())
+        if has_deity:
+            right_visual = deity_png
+        else:
+            right_visual = out_mp4.with_suffix(".topic.png")
+            build_topic_visual_png(seg_topics, right_visual, font_path)
+
         inputs = [
             "-stream_loop", "-1", "-i", str(smooth_bg),
             "-loop", "1", "-i", str(chakra_png),
-            "-loop", "1", "-i", str(deity_png),
+            "-loop", "1", "-i", str(right_visual),
             "-c:v", "libvpx", "-i", str(ui_webm),
         ]
+        right_layer_fc = (
+            "[2:v]scale=-1:820[deity];[bg1][deity]overlay=W-w-40:H-h[bg2];"
+            if has_deity
+            else "[2:v]scale=500:500,format=rgba,fade=t=in:st=0.4:d=0.5:alpha=1[tpv];[bg1][tpv]overlay=W-w-150:160[bg2];"
+        )
         fc = (
             "[1:v]scale=760:760,rotate=2*PI*t/22:c=none:ow=760:oh=760[chk];"
             "[0:v][chk]overlay=W-w+40:30[bg1];"
-            "[2:v]scale=-1:820[deity];"
-            "[bg1][deity]overlay=W-w-40:H-h[bg2];"
+            f"{right_layer_fc}"
             f"[3:v]format=yuva420p,tpad=stop_mode=clone:stop_duration={hold_sec:.2f},"
             f"fade=t=out:st={fade_out_st:.2f}:d=0.6:alpha=1[ui];"
             "[bg2][ui]overlay=0:0[vout]"
@@ -1339,7 +1399,7 @@ def build_swami_intro_plate_png(
 
 def build_segment_video(
     smooth_bg: Path,
-    deity_png: Path,
+    deity_png: Path | None,
     chakra_png: Path,
     zodiac_png: Path | None,
     card_layers: list[Path],
@@ -1353,11 +1413,19 @@ def build_segment_video(
     font_path: str = "",
     swami_intro_img: Path | None = None,
     is_intro: bool = False,
+    topics: list[str] | None = None,
 ) -> None:
+    has_deity = bool(deity_png and deity_png.exists())
+    if has_deity:
+        right_img = deity_png
+    else:
+        right_img = out_mp4.with_suffix(".topic_fb.png")
+        build_topic_visual_png(topics or [], right_img, font_path)
+
     inputs = [
         "-stream_loop", "-1", "-i", str(smooth_bg),
         "-loop", "1", "-i", str(chakra_png),
-        "-loop", "1", "-i", str(deity_png),
+        "-loop", "1", "-i", str(right_img),
     ]
     next_idx = 3
     ox, oy = card_pos
@@ -1369,12 +1437,19 @@ def build_segment_video(
             "[2:v]scale=-1:410[deity];"
             "[bg1][deity]overlay=(W-w)/2:65[bg2];"
         )
-    else:
+    elif has_deity:
         fc = (
             "[1:v]scale=760:760,rotate=2*PI*t/22:c=none:ow=760:oh=760[chk];"
             "[0:v][chk]overlay=W-w+40:30[bg1];"
             "[2:v]scale=-1:820[deity];"
             "[bg1][deity]overlay=W-w-40:H-h[bg2];"
+        )
+    else:
+        fc = (
+            "[1:v]scale=760:760,rotate=2*PI*t/22:c=none:ow=760:oh=760[chk];"
+            "[0:v][chk]overlay=W-w+40:30[bg1];"
+            "[2:v]scale=500:500,format=rgba,fade=t=in:st=0.4:d=0.5:alpha=1[tpv];"
+            "[bg1][tpv]overlay=W-w-150:160[bg2];"
         )
     last_v = "bg2"
 
@@ -1410,7 +1485,8 @@ def build_segment_video(
 
     # 2. Compact Staggered Card Layers: bg (0.7s) -> title (1.2s) -> lines (1.8s, 3.1s, 4.4s)
     card_fade_out = max(0.8, duration - 0.8)
-    layer_starts = [0.7, 1.2, 1.8, 3.1, 4.4]
+    step_span = min(max(1.4, duration * 0.16), 9.0)
+    layer_starts = [0.6, 1.2, 1.2 + step_span * 0.7, 1.2 + step_span * 1.7, 1.2 + step_span * 2.7]
     for l_i, l_path in enumerate(card_layers):
         in_idx = next_idx
         next_idx += 1
@@ -1872,8 +1948,12 @@ def main():
     date_str = f"{target_date.day} {MARATHI_MONTHS[target_date.month]} {target_date.year}"
     weekday_idx = target_date.weekday()
     weekday_mr = MARATHI_DAYS[weekday_idx]
-    god_name, deity_filename = GOD_NAME_MAPPING[weekday_idx]
-    dedication_line, deity_chant = WEEKDAY_DEVOTION_MAPPING[weekday_idx]
+    if effective_mode == "margashirsha_guruvar":
+        god_name, deity_filename = GOD_NAME_MAPPING[4]  # महालक्ष्मी माता (friday_lakshmi.png)
+        dedication_line, deity_chant = WEEKDAY_DEVOTION_MAPPING[4]
+    else:
+        god_name, deity_filename = GOD_NAME_MAPPING[weekday_idx]
+        dedication_line, deity_chant = WEEKDAY_DEVOTION_MAPPING[weekday_idx]
     gemini_voice, edge_voice = pick_voice(effective_mode, target_date)
     is_vertical = effective_mode in ("short_morning", "short_afternoon")
     font_path = find_devanagari_font()
@@ -2018,6 +2098,8 @@ def main():
         if effective_mode == "long" and idx == 0:
             part["heading"] = f"{date_str} ({weekday_mr}) विशेष राशीभविष्य"
         clean_narration = sanitize_marathi_narration(part["narration"])
+        if is_vertical and len(clean_narration) > 220:
+            clean_narration = clean_narration[:220].rsplit(" ", 1)[0] + "."
         seg_rate = "+15%" if is_vertical else "+9%"
         duration, fell_back = generate_segment_audio(
             clean_narration, gemini_voice, edge_voice, mp3_path, rate=seg_rate, force_edge=use_edge_uniform
@@ -2040,15 +2122,31 @@ def main():
             font_path,
         )
 
+        series_no_deity = effective_mode in ("weekly", "monthly", "monthly_rashi", "annual_2027", "mahavideo_2027")
+        is_dedicated_single_rashi = (
+            effective_mode == "monthly_rashi"
+            or (effective_mode == "annual_2027" and bool(effective_rashi_name))
+        )
+        seg_deity_png = None if series_no_deity else deity_png
+
         rashi_idx = int(part.get("rashi_index", 0))
-        if 1 <= rashi_idx <= 12:
+        if is_dedicated_single_rashi:
+            # Dedicated single-Rashi video: skip redundant top Rashi name badge; show zodiac icon only on intro/outro
+            if rashi_idx == 0 and effective_rashi_name in RASHI_SHORT_NAMES:
+                fixed_ri = RASHI_SHORT_NAMES.index(effective_rashi_name) + 1
+                icon_cand = ASSETS_DIR / "zodiac_icons" / ZODIAC_ICON_FILES[fixed_ri - 1]
+                zodiac_png = icon_cand if icon_cand.exists() else (ASSETS_DIR / "zodiac" / ZODIAC_FILES[fixed_ri - 1])
+            else:
+                zodiac_png = None
+            rashi_label = ""
+        elif 1 <= rashi_idx <= 12:
             icon_cand = ASSETS_DIR / "zodiac_icons" / ZODIAC_ICON_FILES[rashi_idx - 1]
             zodiac_png = icon_cand if icon_cand.exists() else (ASSETS_DIR / "zodiac" / ZODIAC_FILES[rashi_idx - 1])
             rashi_label = RASHI_MR_NAMES[rashi_idx - 1]
         else:
             zodiac_png = None
             rashi_label = ""
-        show_cta_pill = (is_vertical and idx == total_parts - 1) or (not is_vertical and idx in (7, total_parts - 1))
+        show_cta_pill = (is_vertical and idx == total_parts - 1) or (not is_vertical and idx in (total_parts // 2, total_parts - 1))
 
         swami_img = pick_swami_image() if idx == 0 else None
         sfx_mp3 = work_dir / f"seg_{idx:02d}_sfx.mp3"
@@ -2057,16 +2155,18 @@ def main():
             rashi_idx=rashi_idx, is_vertical=is_vertical, show_cta_pill=show_cta_pill,
         )
         used_remotion = build_segment_video_remotion(
-            smooth_bg, deity_png, chakra_png, zodiac_png, swami_img,
+            smooth_bg, seg_deity_png, chakra_png, zodiac_png, swami_img,
             part, rashi_label, final_seg_audio, duration, seg_mp4,
             is_vertical=is_vertical, is_intro=(idx == 0), show_cta_pill=show_cta_pill,
+            font_path=font_path,
         )
         if not used_remotion:
             build_segment_video(
-                smooth_bg, deity_png, chakra_png, zodiac_png, card_layers, card_pos,
+                smooth_bg, seg_deity_png, chakra_png, zodiac_png, card_layers, card_pos,
                 final_seg_audio, duration, seg_mp4, is_vertical, show_cta_pill=show_cta_pill,
                 rashi_label=rashi_label, font_path=font_path,
                 swami_intro_img=swami_img, is_intro=(idx == 0),
+                topics=part.get("topics", []),
             )
         ch_sec = 0 if idx == 0 else int(round(elapsed_sec))
         ch_m, ch_s = divmod(ch_sec, 60)
@@ -2079,8 +2179,16 @@ def main():
     assemble_with_music(segment_videos, music_mp3, final_mp4)
 
     thumb_path = None
-    if effective_mode in ("long", "weekly", "monthly", "festival", "festival_auto", "annual_2027", "mahavideo_2027"):
+    if effective_mode in ("long", "weekly", "monthly", "monthly_rashi", "margashirsha_guruvar", "festival", "festival_auto", "annual_2027", "mahavideo_2027"):
         thumb_path = work_dir / "thumbnail.png"
+        thumb_heading = special_title_hint
+        if effective_mode == "monthly_rashi":
+            next_m_dt = target_date.date().replace(day=28) + datetime.timedelta(days=5)
+            thumb_heading = f"{effective_rashi_name} राशी {MARATHI_MONTHS[next_m_dt.month]} {next_m_dt.year}"
+        elif effective_mode == "annual_2027":
+            thumb_heading = f"{effective_rashi_name} राशी २०२७ वार्षिक" if effective_rashi_name else "२०२७ वार्षिक राशीभविष्य"
+        elif effective_mode == "margashirsha_guruvar":
+            thumb_heading = "मार्गशीर्ष गुरुवार व्रत"
         render_marathi_thumbnail(
             date_str,
             weekday_idx,
@@ -2091,7 +2199,7 @@ def main():
             font_path,
             festival_badge=data.get("festival_badge", ""),
             mode=effective_mode,
-            special_heading=special_title_hint or ("२०२७ वार्षिक राशीभविष्य" if effective_mode == "annual_2027" else ""),
+            special_heading=thumb_heading,
         )
 
     if args.dry_run:
@@ -2099,7 +2207,7 @@ def main():
         return
 
     description_text = data["description"]
-    if effective_mode in ("long", "weekly", "festival", "festival_auto", "annual_2027") and chapters:
+    if effective_mode in ("long", "weekly", "monthly", "monthly_rashi", "margashirsha_guruvar", "festival", "festival_auto", "annual_2027", "mahavideo_2027") and chapters:
         description_text = f"{description_text}\n\n⏱️ आजच्या राशीभविष्याचे भाग (Chapters):\n" + "\n".join(chapters)
 
     publish_at_utc = compute_publish_at_utc(args.publish_hour_ist, args.publish_minute_ist)
