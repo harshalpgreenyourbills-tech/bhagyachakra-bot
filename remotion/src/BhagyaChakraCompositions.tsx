@@ -32,6 +32,8 @@ export interface SegmentProps {
   luckyNumber: string;
   isIntro: boolean;
   showCta: boolean;
+  hideTopBar?: boolean;
+  isDedicatedSingleRashi?: boolean;
   dateBadge?: string;
 }
 
@@ -184,7 +186,12 @@ export const RashiSegmentComp: React.FC<SegmentProps> = (props) => {
       {props.bgVideoUrl ? (
         <OffthreadVideo
           src={props.bgVideoUrl}
-          style={{ width: "100%", height: "100%", objectFit: "cover" }}
+          style={{
+            width: "100%",
+            height: "100%",
+            objectFit: "cover",
+            transform: `scale(${1.02 + 0.04 * Math.sin((frame / Math.max(1, fps)) * 0.4)})`,
+          }}
           muted
         />
       ) : null}
@@ -217,8 +224,10 @@ export const RashiSegmentComp: React.FC<SegmentProps> = (props) => {
         />
       ) : null}
 
-      {/* 12-Rashi Live Top Bar */}
-      <ProgressBar12 activeIdx={props.rashiIndex} />
+      {/* 12-Rashi Live Top Bar (hidden for single-rashi, guruvar, or non-12-rashi modes) */}
+      {!props.hideTopBar && !props.isDedicatedSingleRashi ? (
+        <ProgressBar12 activeIdx={props.rashiIndex} />
+      ) : null}
 
       {/* Top-Left Intro Swami / Rashi Plate */}
       {props.isIntro ? (
@@ -312,7 +321,7 @@ export const RashiSegmentComp: React.FC<SegmentProps> = (props) => {
                   fontFamily: "'Noto Sans Devanagari', sans-serif",
                 }}
               >
-                {props.rashiLabel}
+                {props.isDedicatedSingleRashi ? "" : props.rashiLabel}
               </div>
             </div>
           ) : null}
