@@ -1,7 +1,3 @@
-# भाग्यचक्र (Bhagya Chakra) — V2 Pro Automation Kit
+# Automation Pipeline
 
-- १५ भागांची वैदिक ज्योतिष स्क्रिप्ट (`AstroScript Pro` इंजिन)
-- नैसर्गिक Gemini TTS आवाज (`Kore` / `Charon`) + `edge-tts` बॅकअप
-- सेलिस्टियल मोशन बॅकग्राउंड + वारानुसार देव + फिरणारे सोनेरी चक्र
-- १२ पारदर्शक राशी चिन्हे (Zoom-In / Fade-Out) + मराठी ठळक मुद्दे कार्ड
-- पार्श्वसंगीत ऑटो-मिक्सिंग + मराठी भाग्यचक्र थंबनेल
+Scheduled media workflow.

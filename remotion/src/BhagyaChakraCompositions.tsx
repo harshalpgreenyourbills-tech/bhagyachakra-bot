@@ -8,7 +8,7 @@ import {
   useCurrentFrame,
   useVideoConfig,
 } from "remotion";
-import { TopicBadgesRow } from "./TopicIcons";
+import { TopicBadgesRow, TopicShowcaseCard } from "./TopicIcons";
 
 const RASHI_SHORT_LIST = [
   "मेष", "वृषभ", "मिथुन", "कर्क", "सिंह", "कन्या",
@@ -374,6 +374,7 @@ export const RashiSegmentComp: React.FC<SegmentProps> = (props) => {
                 </div>
               </div>
               <TopicBadgesRow topics={props.topics} />
+              <TopicShowcaseCard topics={props.topics} />
             </div>
           ) : null}
         </div>

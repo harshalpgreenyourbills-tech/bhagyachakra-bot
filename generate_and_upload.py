@@ -63,7 +63,7 @@ GOD_NAME_MAPPING = {
     0: ("भगवान शंकर", "monday_shiva.png"),
     1: ("श्री हनुमानजी", "tuesday_hanuman.png"),
     2: ("श्री कृष्ण", "wednesday_krishna.png"),
-    3: ("श्री विष्णू", "thursday_vishnu.png"),
+    3: ("श्री स्वामी समर्थ", "thursday_swami.png"),
     4: ("महालक्ष्मी माता", "friday_lakshmi.png"),
     5: ("श्री शनिदेव", "saturday_shani.png"),
     6: ("सूर्यदेव", "sunday_surya.png"),
@@ -73,7 +73,7 @@ WEEKDAY_DEVOTION_MAPPING = {
     0: ("आजचा दिवस सोमवार हा भगवान शंकराला समर्पित असतो", "हर हर महादेव"),
     1: ("आजचा दिवस मंगळवार हा श्री हनुमानजींना समर्पित असतो", "जय बजरंग बली"),
     2: ("आजचा दिवस बुधवार हा श्री कृष्णाला समर्पित असतो", "जय श्री कृष्ण"),
-    3: ("आजचा दिवस गुरुवार हा भगवान श्री विष्णूंना समर्पित असतो", "ओम नमो भगवते वासुदेवाय"),
+    3: ("आजचा दिवस गुरुवार हा श्री स्वामी समर्थांना समर्पित असतो", "श्री स्वामी समर्थ"),
     4: ("आजचा दिवस शुक्रवार हा महालक्ष्मी मातेला समर्पित असतो", "जय महालक्ष्मी"),
     5: ("आजचा दिवस शनिवार हा श्री शनिदेवांना समर्पित असतो", "जय शनिदेव"),
     6: ("आजचा दिवस रविवार हा सूर्यदेवांना समर्पित असतो", "ओम सूर्याय नमः"),
@@ -222,8 +222,10 @@ def pick_voice(mode: str, target_date: datetime.datetime) -> tuple[str, str]:
 def pick_background_video() -> Path:
     bg_dir = ASSETS_DIR / "backgrounds"
     candidates = sorted(bg_dir.glob("*.mp4"))
-    if candidates:
-        return random.choice(candidates)
+    pix_candidates = sorted(ASSETS_DIR.rglob("*pixabay*.mp4"))
+    all_cands = candidates + [p for p in pix_candidates if p not in candidates]
+    if all_cands:
+        return random.choice(all_cands)
     return bg_dir / "celestial.mp4"
 
 
@@ -975,10 +977,18 @@ def render_marathi_thumbnail(
         if chakra_png.exists():
             chk = Image.open(chakra_png).convert("RGBA").resize((430, 430), Image.Resampling.LANCZOS)
             img.alpha_composite(chk, (45, 22))
-        if deity_png.exists():
-            deity = Image.open(deity_png).convert("RGBA")
-            deity.thumbnail((300, 340), Image.Resampling.LANCZOS)
-            img.alpha_composite(deity, (260 - deity.width // 2, 160))
+        swami_glow_path = ASSETS_DIR / "deities" / "swami_thumb_glow.png"
+        thumb_deity_src = swami_glow_path if swami_glow_path.exists() else deity_png
+        if thumb_deity_src.exists():
+            deity = Image.open(thumb_deity_src).convert("RGBA")
+            deity.thumbnail((310, 320), Image.Resampling.LANCZOS)
+            dx = 260 - deity.width // 2
+            dy = 135
+            img.alpha_composite(deity, (dx, dy))
+            f_sw = ImageFont.truetype(font_path, 38) if font_path else ImageFont.load_default()
+            sw_lbl = "॥ श्री स्वामी समर्थ ॥"
+            stw = draw.textlength(sw_lbl, font=f_sw)
+            draw.text((260 - stw / 2, dy + deity.height + 6), sw_lbl, fill=(255, 224, 102, 255), stroke_width=4, stroke_fill=(0, 0, 0, 255), font=f_sw)
 
         draw = ImageDraw.Draw(img)
         parts = date_str.split()
@@ -1293,7 +1303,7 @@ def build_segment_video_remotion(
             "luckyNumber": clean_marathi_text(str(part.get("lucky_number", "९"))),
             "isIntro": is_intro,
             "showCta": show_cta_pill,
-            "hideTopBar": bool(effective_mode in ("margashirsha_guruvar", "monthly", "monthly_rashi", "annual_2027", "mahavideo_2027") or is_dedicated_single_rashi),
+            "hideTopBar": bool(effective_mode in ("margashirsha_guruvar", "monthly", "monthly_rashi", "annual_2027", "mahavideo_2027")),
             "isDedicatedSingleRashi": bool(is_dedicated_single_rashi or effective_mode == "margashirsha_guruvar"),
             "durationSec": round(duration, 2),
         }
@@ -1610,7 +1620,7 @@ def assemble_with_music(segment_videos: list[Path], music_mp3: Path | None, out_
                 FFMPEG_EXE, "-y",
                 "-i", str(raw_concat),
                 "-stream_loop", "-1", "-i", str(music_mp3),
-                "-filter_complex", "[1:a]volume=0.10[bgm];[0:a][bgm]amix=inputs=2:duration=first:normalize=0[aout]",
+                "-filter_complex", "[1:a]volume=0.065[bgm];[0:a][bgm]amix=inputs=2:duration=first:normalize=0[aout]",
                 "-map", "0:v", "-map", "[aout]",
                 "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
                 "-shortest", str(out_mp4),
@@ -2199,7 +2209,7 @@ def main():
         else:
             zodiac_png = None
             rashi_label = ""
-        show_cta_pill = (is_vertical and idx == total_parts - 1) or (not is_vertical and idx in (total_parts // 2, total_parts - 1))
+        show_cta_pill = True
 
         swami_img = pick_swami_image() if idx == 0 else None
         sfx_mp3 = work_dir / f"seg_{idx:02d}_sfx.mp3"

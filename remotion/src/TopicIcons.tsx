@@ -155,3 +155,81 @@ export const TopicBadgesRow: React.FC<{ topics: string[]; delayFrames?: number }
     </div>
   );
 };
+
+
+export const TopicShowcaseCard: React.FC<{ topics: string[] }> = ({ topics }) => {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+  const valid = (topics || [])
+    .map((t) => t.toLowerCase().trim() as TopicKey)
+    .filter((t) => TOPIC_META[t])
+    .slice(0, 3);
+  const items: TopicKey[] = valid.length > 0 ? valid : ["money", "career", "remedy"];
+  const pulse = 1 + 0.03 * Math.sin((frame / Math.max(1, fps)) * 2.2);
+
+  return (
+    <div
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        gap: 14,
+        padding: "20px 24px",
+        borderRadius: 26,
+        backgroundColor: "rgba(10, 14, 35, 0.88)",
+        border: "3px solid rgba(235, 185, 65, 0.85)",
+        width: 470,
+        transform: `scale(${pulse})`,
+        boxShadow: "0 12px 32px rgba(0,0,0,0.55)",
+      }}
+    >
+      <div
+        style={{
+          color: "#FFE082",
+          fontSize: 28,
+          fontWeight: 800,
+          fontFamily: "'Noto Sans Devanagari', sans-serif",
+          borderBottom: "2px solid rgba(235, 185, 65, 0.45)",
+          paddingBottom: 8,
+        }}
+      >
+        मुख्य विषय व संकेत
+      </div>
+      {items.map((t, i) => {
+        const meta = TOPIC_META[t];
+        const s = spring({
+          frame: Math.max(0, frame - i * 10),
+          fps,
+          config: { damping: 12, stiffness: 130 },
+        });
+        return (
+          <div
+            key={`${t}-${i}`}
+            style={{
+              opacity: s,
+              transform: `translateX(${(1 - s) * 24}px)`,
+              display: "flex",
+              alignItems: "center",
+              gap: 14,
+              padding: "10px 14px",
+              borderRadius: 16,
+              backgroundColor: meta.bg,
+              border: `2px solid ${meta.color}`,
+            }}
+          >
+            {renderIconSvg(t, meta.color)}
+            <span
+              style={{
+                color: "#FFFFFF",
+                fontSize: 28,
+                fontWeight: 700,
+                fontFamily: "'Noto Sans Devanagari', sans-serif",
+              }}
+            >
+              {meta.label}
+            </span>
+          </div>
+        );
+      })}
+    </div>
+  );
+};
