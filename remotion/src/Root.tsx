@@ -1,6 +1,7 @@
 import React from "react";
 import { Composition } from "remotion";
 import {
+  FestivalSpecialComp,
   OneLinerShortComp,
   RashiSegmentComp,
   ShortEnergeticComp,
@@ -40,6 +41,30 @@ export const RemotionRoot: React.FC = () => {
           dateBadge: "",
           tickerText: "",
           durationSec: 15,
+        }}
+      />
+      <Composition
+        id="FestivalSpecial"
+        component={FestivalSpecialComp}
+        durationInFrames={360}
+        fps={24}
+        width={1920}
+        height={1080}
+        defaultProps={{
+          bgVideoUrl: "",
+          chakraUrl: "",
+          deityUrl: "",
+          zodiacUrl: "",
+          swamiUrl: "",
+          relatedPhotoUrl: "",
+          festivalName: "मोक्षदा एकादशी व गीता जयंती",
+          rashiIndex: 0,
+          rashiLabel: "",
+          heading: "शुभ मुहूर्त व पूजा विधी",
+          highlights: ["अचूक शुभ मुहूर्त", "काय करावे आणि काय टाळावे", "सण-विशेष महाउपाय"],
+          topics: ["remedy", "money", "family"],
+          isIntro: false,
+          isMuhurat: false,
         }}
       />
       <Composition

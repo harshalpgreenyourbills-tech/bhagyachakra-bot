@@ -244,6 +244,38 @@ def pick_swami_image() -> Path | None:
     return None
 
 
+FESTIVAL_PIXABAY_QUERY_MAP = {
+    "एकादशी": "sacred temple diya lamp oil spiritual",
+    "गीता": "bhagavad gita holy book temple light",
+    "दत्त": "hindu temple golden light spiritual sunrise",
+    "संकष्टी": "ganesha idol flowers diya temple",
+    "गणेश": "ganesha festival lamps flowers india",
+    "संक्रांत": "makar sankranti kite sky sunrise festival",
+    "महाशिवरात्री": "shiva temple lamps night india spiritual",
+    "होळी": "holi colors festival india celebration",
+    "गुढीपाडवा": "indian new year marigold flowers kalash diya",
+    "रामनवमी": "hindu temple bells lamps golden light",
+    "हनुमान": "saffron flag temple diya sunrise spiritual",
+    "अक्षय्य तृतीया": "gold coins diya lamps kalash prosperity",
+    "गुरुपौर्णिमा": "guru lamp diya spiritual meditation light",
+    "नागपंचमी": "indian temple flowers milk offering spiritual",
+    "रक्षाबंधन": "rakhi festival sweets diya india",
+    "जन्माष्टमी": "krishna flute peacock feather lamp spiritual",
+    "नवरात्री": "navratri diya lamps marigold flowers temple",
+    "दसरा": "dussehra marigold garland temple diya gold",
+    "दिवाळी": "diwali oil lamps rangoli golden lights",
+    "लक्ष्मी": "diwali diya lotus flowers gold coins",
+    "मार्गशीर्ष": "lakshmi kalash coconut diya lotus flowers",
+}
+
+
+def get_festival_pixabay_query(fest_name: str) -> str:
+    for kw, eng_q in FESTIVAL_PIXABAY_QUERY_MAP.items():
+        if kw in (fest_name or ""):
+            return eng_q
+    return "indian temple diya marigold flowers festival spiritual"
+
+
 def load_festivals() -> list[dict]:
     fpath = ASSETS_DIR / "festivals.json"
     if fpath.exists():
@@ -963,13 +995,27 @@ def render_marathi_thumbnail(
             draw = ImageDraw.Draw(img)
             f_big = ImageFont.truetype(font_path, 82) if font_path else ImageFont.load_default()
             f_sub = ImageFont.truetype(font_path, 54) if font_path else ImageFont.load_default()
+            swami_glow_path = ASSETS_DIR / "deities" / "swami_thumb_glow.png"
+            if swami_glow_path.exists():
+                sw_im = Image.open(swami_glow_path).convert("RGBA")
+                sw_im.thumbnail((430, 430), Image.Resampling.LANCZOS)
+                scx = 275
+                sdy = 68
+                img.alpha_composite(sw_im, (scx - sw_im.width // 2, sdy))
+                draw = ImageDraw.Draw(img)
+                f_sw = ImageFont.truetype(font_path, 42) if font_path else ImageFont.load_default()
+                sw_lbl = "॥ श्री स्वामी समर्थ ॥"
+                stw = draw.textlength(sw_lbl, font=f_sw)
+                py0 = sdy + sw_im.height - 24
+                draw.rounded_rectangle([scx - stw / 2 - 20, py0, scx + stw / 2 + 20, py0 + 64], radius=20, fill=(135, 25, 10, 238), outline=(255, 215, 80, 255), width=4)
+                draw.text((scx - stw / 2, py0 + 4), sw_lbl, fill=(255, 232, 120, 255), stroke_width=3, stroke_fill=(20, 5, 0, 255), font=f_sw)
             title_txt = clean_marathi_text(special_heading or festival_badge or "विशेष राशीभविष्य")
-            y_cur = 150
+            y_cur = 145
             for line in wrap_text(draw, title_txt, f_big, 620)[:3]:
                 draw.text((610, y_cur), line, fill=(255, 225, 95, 255), stroke_width=6, stroke_fill=(25, 5, 10, 255), font=f_big)
                 y_cur += 98
-            draw.rounded_rectangle([610, 490, 1210, 575], radius=18, fill=(255, 210, 40, 245))
-            draw.text((640, 504), "मुहूर्त • १२ राशी • उपाय", fill=(30, 10, 10, 255), font=f_sub)
+            draw.rounded_rectangle([610, 495, 1210, 580], radius=18, fill=(255, 210, 40, 245))
+            draw.text((640, 509), "मुहूर्त • १२ राशी • उपाय", fill=(30, 10, 10, 255), font=f_sub)
             img.convert("RGB").save(str(out_png), "PNG", quality=95)
             return
 
@@ -1297,6 +1343,7 @@ def build_segment_video_remotion(
     is_dedicated_single_rashi: bool = False,
     related_photo: Path | None = None,
     ticker_webm: Path | None = None,
+    festival_name_hint: str = "",
 ) -> bool:
     """Renders Remotion motion graphics (full Short or 7s transparent UI overlay + FFmpeg continuous BG)."""
     if not remotion_is_available():
@@ -1372,12 +1419,33 @@ def build_segment_video_remotion(
             "isDedicatedSingleRashi": bool(is_dedicated_single_rashi or effective_mode == "margashirsha_guruvar"),
             "durationSec": round(duration, 2),
         }
+        is_festival_mode = effective_mode in ("festival", "festival_auto", "margashirsha_guruvar")
+        if is_festival_mode:
+            comp_id = "FestivalSpecial"
+            props = {
+                "bgVideoUrl": "",
+                "chakraUrl": _to_http_url(base_url, chakra_png),
+                "deityUrl": "",
+                "zodiacUrl": _to_http_url(base_url, zodiac_png),
+                "swamiUrl": _to_http_url(base_url, swami_img),
+                "relatedPhotoUrl": _to_http_url(base_url, related_photo),
+                "festivalName": clean_marathi_text(part.get("festival_name") or festival_name_hint or "विशेष सण मार्गदर्शन"),
+                "rashiIndex": rashi_idx,
+                "rashiLabel": rashi_label,
+                "heading": clean_marathi_text(part.get("heading", "")),
+                "highlights": [clean_marathi_text(h) for h in part.get("highlights", [])[:3]],
+                "topics": seg_topics,
+                "isIntro": is_intro,
+                "isMuhurat": (str(part.get("id", "")).lower() == "panchang"),
+            }
+        else:
+            comp_id = "RashiSegment"
         props_file.write_text(json.dumps(props, ensure_ascii=False), encoding="utf-8")
         ui_webm = out_mp4.with_suffix(".ui.webm")
         subprocess.run(
             [
                 "npx", "remotion", "render",
-                "src/index.ts", "RashiSegment", str(ui_webm.resolve()),
+                "src/index.ts", comp_id, str(ui_webm.resolve()),
                 f"--props={props_file.resolve()}",
                 f"--frames=0-{ui_frames - 1}",
                 "--image-format=png", "--pixel-format=yuva420p", "--codec=vp8",
@@ -2286,7 +2354,7 @@ def main():
     if effective_mode in ("festival", "festival_auto", "margashirsha_guruvar", "weekly", "monthly", "annual_2027"):
         try:
             from fetch_backgrounds import fetch_pixabay_photo
-            photo_query = "indian temple diya spiritual" if not special_title_hint else f"{special_title_hint} indian festival diya"
+            photo_query = get_festival_pixabay_query(special_title_hint) if special_title_hint else "indian temple diya spiritual golden light"
             related_photo_path = fetch_pixabay_photo(photo_query, work_dir / "related_photo.jpg")
         except Exception as pe:
             print(f"Related photo fetch skipped: {pe}")
@@ -2294,11 +2362,17 @@ def main():
     # Render seamless-looping Remotion bottom TickerStrip once for all landscape videos
     ticker_webm = None
     if not is_vertical:
-        ticker_txt = (
-            f"॥ श्री स्वामी समर्थ ॥ • {date_str} ({weekday_mr}) विशेष राशीभविष्य • "
-            f"दररोज अचूक पंचांग व १२ राशींचे भविष्य पाहण्यासाठी भाग्यचक्र चॅनेल सबस्क्राईब करा • "
-            f"कमेंटमध्ये श्री स्वामी समर्थ नक्की लिहा 🙏"
-        )
+        if effective_mode in ("festival", "festival_auto", "margashirsha_guruvar") and special_title_hint:
+            ticker_txt = (
+                f"॥ श्री स्वामी समर्थ ॥ • {special_title_hint} विशेष मार्गदर्शन, शुभ मुहूर्त व १२ राशींचे उपाय • "
+                f"भाग्यचक्र चॅनेल सबस्क्राईब करा व कमेंटमध्ये श्री स्वामी समर्थ लिहा 🙏"
+            )
+        else:
+            ticker_txt = (
+                f"॥ श्री स्वामी समर्थ ॥ • {date_str} ({weekday_mr}) विशेष राशीभविष्य • "
+                f"दररोज अचूक पंचांग व १२ राशींचे भविष्य पाहण्यासाठी भाग्यचक्र चॅनेल सबस्क्राईब करा • "
+                f"कमेंटमध्ये श्री स्वामी समर्थ नक्की लिहा 🙏"
+            )
         ticker_webm = render_ticker_strip_remotion(ticker_txt, pick_swami_image(), work_dir / "ticker_strip.webm")
 
     segment_videos = []
@@ -2383,6 +2457,7 @@ def main():
             is_dedicated_single_rashi=is_dedicated_single_rashi,
             related_photo=related_photo_path,
             ticker_webm=ticker_webm,
+            festival_name_hint=special_title_hint,
         )
         if not used_remotion:
             build_segment_video(

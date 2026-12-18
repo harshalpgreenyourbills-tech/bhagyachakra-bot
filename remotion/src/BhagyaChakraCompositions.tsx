@@ -1229,3 +1229,431 @@ export const OneLinerShortComp: React.FC<OneLinerProps> = (props) => {
     </AbsoluteFill>
   );
 };
+
+
+export interface FestivalProps {
+  bgVideoUrl: string;
+  chakraUrl: string;
+  deityUrl: string;
+  zodiacUrl?: string;
+  swamiUrl?: string;
+  relatedPhotoUrl?: string;
+  festivalName: string;
+  rashiIndex: number;
+  rashiLabel: string;
+  heading: string;
+  highlights: string[];
+  topics: string[];
+  isIntro: boolean;
+  isMuhurat: boolean;
+}
+
+/* Animated flickering SVG Diya lamp exclusively for FestivalSpecial mode */
+const AnimatedDiyaSvg: React.FC<{ frame: number; fps: number; size?: number }> = ({
+  frame,
+  fps,
+  size = 54,
+}) => {
+  const flicker = 1 + 0.1 * Math.sin((frame / Math.max(1, fps)) * 9.5);
+  return (
+    <svg width={size} height={size} viewBox="0 0 64 64" fill="none">
+      <ellipse
+        cx="32"
+        cy="20"
+        rx={7 * flicker}
+        ry={13 * flicker}
+        fill="url(#diyaFlame)"
+      />
+      <ellipse cx="32" cy="23" rx="3.2" ry="6" fill="#FFFDE7" />
+      <path d="M12 36C12 49 21 56 32 56C43 56 52 49 52 36H12Z" fill="#C65102" stroke="#FFD54F" strokeWidth="2.5" />
+      <path d="M8 36H56" stroke="#FFE082" strokeWidth="3.5" strokeLinecap="round" />
+      <defs>
+        <radialGradient id="diyaFlame" cx="50%" cy="65%" r="60%">
+          <stop offset="0%" stopColor="#FFF59D" />
+          <stop offset="55%" stopColor="#FFB300" />
+          <stop offset="100%" stopColor="#E65100" stopOpacity="0.2" />
+        </radialGradient>
+      </defs>
+    </svg>
+  );
+};
+
+/* Distinct Royal Saffron-Maroon-Gold Festival Special Composition (visually different from Daily Long) */
+export const FestivalSpecialComp: React.FC<FestivalProps> = (props) => {
+  const frame = useCurrentFrame();
+  const { fps, durationInFrames } = useVideoConfig();
+
+  const chakraRot = (frame / Math.max(1, fps)) * 12;
+  const plateScale = spring({ frame, fps, config: { damping: 14, stiffness: 120 } });
+  const pulse = 1 + 0.025 * Math.sin((frame / Math.max(1, fps)) * 3.0);
+  const photoZoom = interpolate(frame, [0, durationInFrames], [1.0, 1.09], {
+    extrapolateRight: "clamp",
+  });
+  const sweepX = interpolate(frame, [85, 125], [-140, 1280], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+  });
+
+  return (
+    <AbsoluteFill style={{ backgroundColor: "transparent" }}>
+      {/* Warm royal maroon-saffron ambient festival frame overlay */}
+      <div
+        style={{
+          position: "absolute",
+          inset: 0,
+          background:
+            "radial-gradient(circle at 20% 25%, rgba(160, 42, 10, 0.34), transparent 55%), radial-gradient(circle at 82% 20%, rgba(195, 115, 15, 0.28), transparent 50%), linear-gradient(180deg, rgba(65, 10, 10, 0.55) 0%, rgba(35, 6, 12, 0.22) 45%, rgba(45, 8, 8, 0.72) 100%)",
+          border: "5px solid rgba(255, 200, 75, 0.45)",
+          pointerEvents: "none",
+        }}
+      />
+
+      {/* Top Royal Festival Ribbon Banner with flanking animated Diya SVGs */}
+      <div
+        style={{
+          position: "absolute",
+          top: 16,
+          left: 42,
+          right: 42,
+          height: 82,
+          borderRadius: 24,
+          background: "linear-gradient(90deg, #5A0C0C 0%, #9E260A 30%, #B8420C 50%, #9E260A 70%, #5A0C0C 100%)",
+          border: "3px solid #FFD54F",
+          boxShadow: "0 8px 28px rgba(0, 0, 0, 0.65)",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          padding: "0 26px",
+        }}
+      >
+        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+          <AnimatedDiyaSvg frame={frame} fps={fps} size={52} />
+          <span
+            style={{
+              color: "#FFE88A",
+              fontSize: 27,
+              fontWeight: 800,
+              fontFamily: "'Noto Sans Devanagari', sans-serif",
+            }}
+          >
+            सण व उत्सव विशेष
+          </span>
+        </div>
+
+        <div
+          style={{
+            color: "#FFFFFF",
+            fontSize: 38,
+            fontWeight: 900,
+            fontFamily: "'Noto Sans Devanagari', sans-serif",
+            textShadow: "0 3px 12px rgba(0,0,0,0.7)",
+          }}
+        >
+          ॥ {props.festivalName || "विशेष सण मार्गदर्शन"} ॥
+        </div>
+
+        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+          <span
+            style={{
+              color: "#FFE88A",
+              fontSize: 25,
+              fontWeight: 800,
+              fontFamily: "'Noto Sans Devanagari', sans-serif",
+            }}
+          >
+            ॥ श्री स्वामी समर्थ ॥
+          </span>
+          <AnimatedDiyaSvg frame={frame} fps={fps} size={52} />
+        </div>
+      </div>
+
+      {/* Left Main Visual Area: Intro Swami / Muhurat Card / Festival Rashi Medallion */}
+      {props.isIntro ? (
+        <div
+          style={{
+            position: "absolute",
+            left: 72,
+            top: 122,
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
+            gap: 12,
+            transform: `scale(${plateScale})`,
+          }}
+        >
+          {props.swamiUrl ? (
+            <Img
+              src={props.swamiUrl}
+              style={{
+                width: 410,
+                height: 410,
+                objectFit: "contain",
+                filter: "drop-shadow(0 0 32px rgba(255, 210, 75, 0.9))",
+              }}
+            />
+          ) : null}
+          <div
+            style={{
+              padding: "10px 30px",
+              borderRadius: 999,
+              background: "linear-gradient(90deg, #7B1113, #D84315)",
+              border: "3px solid #FFD54F",
+              color: "#FFFDE7",
+              fontSize: 31,
+              fontWeight: 800,
+              fontFamily: "'Noto Sans Devanagari', sans-serif",
+              transform: `scale(${pulse})`,
+              boxShadow: "0 0 24px rgba(255, 200, 50, 0.6)",
+            }}
+          >
+            कमेंटमध्ये श्री स्वामी समर्थ लिहा 🙏
+          </div>
+        </div>
+      ) : props.isMuhurat ? (
+        <div
+          style={{
+            position: "absolute",
+            left: 64,
+            top: 138,
+            width: 720,
+            padding: "26px 32px",
+            borderRadius: 28,
+            background: "linear-gradient(135deg, rgba(95, 16, 12, 0.92), rgba(145, 45, 12, 0.88))",
+            border: "4px solid #FFD54F",
+            boxShadow: "0 12px 36px rgba(0,0,0,0.65)",
+            transform: `scale(${plateScale})`,
+            display: "flex",
+            flexDirection: "column",
+            gap: 14,
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
+            <AnimatedDiyaSvg frame={frame} fps={fps} size={62} />
+            <div>
+              <div
+                style={{
+                  color: "#FFE082",
+                  fontSize: 40,
+                  fontWeight: 900,
+                  fontFamily: "'Noto Sans Devanagari', sans-serif",
+                }}
+              >
+                शुभ मुहूर्त व पूजा विधी
+              </div>
+              <div
+                style={{
+                  color: "#FFF8E1",
+                  fontSize: 25,
+                  fontWeight: 600,
+                  fontFamily: "'Noto Sans Devanagari', sans-serif",
+                }}
+              >
+                काय करावे आणि काय टाळावे
+              </div>
+            </div>
+          </div>
+          <TopicBadgesRow topics={["remedy", "family", "money"]} delayFrames={8} />
+        </div>
+      ) : (
+        <div
+          style={{
+            position: "absolute",
+            left: 60,
+            top: 128,
+            display: "flex",
+            alignItems: "center",
+            gap: 28,
+          }}
+        >
+          {props.zodiacUrl ? (
+            <div
+              style={{
+                display: "flex",
+                flexDirection: "column",
+                alignItems: "center",
+                transform: `scale(${plateScale})`,
+              }}
+            >
+              <div
+                style={{
+                  width: 345,
+                  height: 345,
+                  borderRadius: "50%",
+                  background: "radial-gradient(circle, #6E1410 0%, #2C0606 100%)",
+                  border: "6px solid #FFD54F",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  boxShadow: "0 0 36px rgba(255, 200, 65, 0.55)",
+                }}
+              >
+                <Img
+                  src={props.zodiacUrl}
+                  style={{ width: 265, height: 265, objectFit: "contain" }}
+                />
+              </div>
+              {props.rashiLabel ? (
+                <div
+                  style={{
+                    marginTop: -24,
+                    padding: "10px 40px",
+                    borderRadius: 26,
+                    background: "linear-gradient(90deg, #7B1113, #BF360C)",
+                    border: "4px solid #FFD54F",
+                    color: "#FFE88A",
+                    fontSize: 48,
+                    fontWeight: 900,
+                    fontFamily: "'Noto Sans Devanagari', sans-serif",
+                  }}
+                >
+                  {props.rashiLabel}
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+          <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+            <TopicShowcaseCard topics={props.topics || ["remedy", "money", "family"]} />
+          </div>
+        </div>
+      )}
+
+      {/* Right Prominent Festival Hero Photo Card (from Pixabay) */}
+      {props.relatedPhotoUrl ? (
+        <div
+          style={{
+            position: "absolute",
+            right: 54,
+            top: 132,
+            width: 540,
+            height: 360,
+            borderRadius: 28,
+            overflow: "hidden",
+            border: "5px solid #FFD54F",
+            boxShadow: "0 14px 40px rgba(0, 0, 0, 0.72), 0 0 30px rgba(255, 195, 50, 0.32)",
+          }}
+        >
+          <Img
+            src={props.relatedPhotoUrl}
+            style={{
+              width: "100%",
+              height: "100%",
+              objectFit: "cover",
+              transform: `scale(${photoZoom})`,
+            }}
+          />
+          <div
+            style={{
+              position: "absolute",
+              left: 0,
+              right: 0,
+              bottom: 0,
+              padding: "10px 18px",
+              background: "linear-gradient(180deg, transparent, rgba(50, 8, 8, 0.92))",
+              color: "#FFE88A",
+              fontSize: 26,
+              fontWeight: 800,
+              fontFamily: "'Noto Sans Devanagari', sans-serif",
+            }}
+          >
+            ✨ {props.festivalName}
+          </div>
+        </div>
+      ) : props.chakraUrl ? (
+        <Img
+          src={props.chakraUrl}
+          style={{
+            position: "absolute",
+            right: 40,
+            top: 130,
+            width: 470,
+            height: 470,
+            transform: `rotate(${chakraRot}deg)`,
+            opacity: 0.75,
+          }}
+        />
+      ) : null}
+
+      {/* Persistent Swami Avatar Badge on non-intro Festival frames */}
+      {!props.isIntro ? (
+        <SwamiPersistentBadge swamiUrl={props.swamiUrl} pulse={pulse} />
+      ) : null}
+
+      {/* Bottom Royal Maroon-Gold Festival Info Card */}
+      <div
+        style={{
+          position: "absolute",
+          left: 56,
+          bottom: 84,
+          width: 1230,
+          padding: "22px 32px",
+          borderRadius: 28,
+          background: "linear-gradient(135deg, rgba(68, 12, 12, 0.93) 0%, rgba(42, 8, 16, 0.94) 100%)",
+          border: "4px solid #FFD54F",
+          boxShadow: "0 14px 44px rgba(0, 0, 0, 0.72)",
+          overflow: "hidden",
+        }}
+      >
+        <SacredCornerOrnament style={{ position: "absolute", left: 6, top: 6, opacity: 0.7 }} />
+        <SacredCornerOrnament
+          style={{ position: "absolute", right: 6, top: 6, opacity: 0.7 }}
+          rotate={90}
+        />
+        <div
+          style={{
+            position: "absolute",
+            top: 0,
+            bottom: 0,
+            left: sweepX,
+            width: 130,
+            background:
+              "linear-gradient(90deg, transparent, rgba(255, 224, 130, 0.30), transparent)",
+            transform: "skewX(-20deg)",
+            pointerEvents: "none",
+          }}
+        />
+        <div
+          style={{
+            color: "#FFE082",
+            fontSize: 40,
+            fontWeight: 900,
+            fontFamily: "'Noto Sans Devanagari', sans-serif",
+            paddingBottom: 10,
+            marginBottom: 12,
+            borderBottom: "3px solid rgba(255, 213, 79, 0.8)",
+          }}
+        >
+          {props.heading}
+        </div>
+        {(props.highlights || []).slice(0, 3).map((hl, idx) => {
+          const delay = 18 + idx * 24;
+          const op = interpolate(frame, [delay, delay + 14], [0, 1], {
+            extrapolateLeft: "clamp",
+            extrapolateRight: "clamp",
+          });
+          const tx = interpolate(frame, [delay, delay + 14], [24, 0], {
+            extrapolateLeft: "clamp",
+            extrapolateRight: "clamp",
+          });
+          const isRemedy = idx === 2 && hl.includes("उपाय");
+          return (
+            <div
+              key={idx}
+              style={{
+                opacity: op,
+                transform: `translateX(${tx}px)`,
+                color: isRemedy ? "#FFD54F" : "#FFF8E1",
+                fontSize: 31,
+                fontWeight: isRemedy ? 800 : 600,
+                lineHeight: 1.38,
+                marginBottom: 6,
+                fontFamily: "'Noto Sans Devanagari', sans-serif",
+              }}
+            >
+              {idx + 1}. {hl}
+            </div>
+          );
+        })}
+      </div>
+    </AbsoluteFill>
+  );
+};
