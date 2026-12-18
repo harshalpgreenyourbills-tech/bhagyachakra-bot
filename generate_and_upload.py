@@ -230,6 +230,9 @@ def pick_background_video() -> Path:
 
 
 def pick_swami_image() -> Path | None:
+    glow_p = ASSETS_DIR / "deities" / "swami_thumb_glow.png"
+    if glow_p.exists():
+        return glow_p
     sw_dir = ASSETS_DIR / "swami"
     if not sw_dir.exists():
         return None
@@ -237,7 +240,7 @@ def pick_swami_image() -> Path | None:
         [p for p in sw_dir.iterdir() if p.is_file() and p.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp")]
     )
     if candidates:
-        return random.choice(candidates)
+        return candidates[0]
     return None
 
 
@@ -975,22 +978,28 @@ def render_marathi_thumbnail(
     if tpl_file.exists():
         img = Image.open(tpl_file).convert("RGBA").resize((width, height), Image.Resampling.LANCZOS)
         if chakra_png.exists():
-            chk = Image.open(chakra_png).convert("RGBA").resize((430, 430), Image.Resampling.LANCZOS)
-            img.alpha_composite(chk, (45, 22))
+            chk = Image.open(chakra_png).convert("RGBA").resize((460, 460), Image.Resampling.LANCZOS)
+            img.alpha_composite(chk, (35, 15))
+        draw = ImageDraw.Draw(img)
         swami_glow_path = ASSETS_DIR / "deities" / "swami_thumb_glow.png"
         thumb_deity_src = swami_glow_path if swami_glow_path.exists() else deity_png
         if thumb_deity_src.exists():
             deity = Image.open(thumb_deity_src).convert("RGBA")
-            deity.thumbnail((310, 320), Image.Resampling.LANCZOS)
-            dx = 260 - deity.width // 2
-            dy = 135
+            deity.thumbnail((420, 420), Image.Resampling.LANCZOS)
+            cx = 265
+            dx = cx - deity.width // 2
+            dy = 42
             img.alpha_composite(deity, (dx, dy))
-            f_sw = ImageFont.truetype(font_path, 38) if font_path else ImageFont.load_default()
+            draw = ImageDraw.Draw(img)
+            f_sw = ImageFont.truetype(font_path, 44) if font_path else ImageFont.load_default()
             sw_lbl = "॥ श्री स्वामी समर्थ ॥"
             stw = draw.textlength(sw_lbl, font=f_sw)
-            draw.text((260 - stw / 2, dy + deity.height + 6), sw_lbl, fill=(255, 224, 102, 255), stroke_width=4, stroke_fill=(0, 0, 0, 255), font=f_sw)
-
-        draw = ImageDraw.Draw(img)
+            px0 = cx - stw / 2 - 22
+            px1 = cx + stw / 2 + 22
+            py0 = dy + deity.height - 32
+            py1 = py0 + 68
+            draw.rounded_rectangle([px0, py0, px1, py1], radius=22, fill=(135, 25, 10, 235), outline=(255, 215, 80, 255), width=4)
+            draw.text((cx - stw / 2, py0 + 4), sw_lbl, fill=(255, 232, 120, 255), stroke_width=3, stroke_fill=(20, 5, 0, 255), font=f_sw)
         parts = date_str.split()
         short_date = f"{parts[0]} {parts[1]}" if len(parts) >= 2 else date_str
         f_date = ImageFont.truetype(font_path, 118) if font_path else ImageFont.load_default()
@@ -1016,11 +1025,23 @@ def render_marathi_thumbnail(
     if chakra_png.exists():
         chk = Image.open(chakra_png).convert("RGBA").resize((430, 430), Image.Resampling.LANCZOS)
         img.alpha_composite(chk, (45, 22))
-    if deity_png.exists():
-        deity = Image.open(deity_png).convert("RGBA")
-        deity.thumbnail((300, 340), Image.Resampling.LANCZOS)
-        img.alpha_composite(deity, (260 - deity.width // 2, 160))
+    swami_glow_path = ASSETS_DIR / "deities" / "swami_thumb_glow.png"
+    thumb_deity_src = swami_glow_path if swami_glow_path.exists() else deity_png
     draw = ImageDraw.Draw(img)
+    if thumb_deity_src.exists():
+        deity = Image.open(thumb_deity_src).convert("RGBA")
+        deity.thumbnail((420, 420), Image.Resampling.LANCZOS)
+        cx = 265
+        dx = cx - deity.width // 2
+        dy = 42
+        img.alpha_composite(deity, (dx, dy))
+        draw = ImageDraw.Draw(img)
+        f_sw = ImageFont.truetype(font_path, 44) if font_path else ImageFont.load_default()
+        sw_lbl = "॥ श्री स्वामी समर्थ ॥"
+        stw = draw.textlength(sw_lbl, font=f_sw)
+        py0 = dy + deity.height - 32
+        draw.rounded_rectangle([cx - stw / 2 - 22, py0, cx + stw / 2 + 22, py0 + 68], radius=22, fill=(135, 25, 10, 235), outline=(255, 215, 80, 255), width=4)
+        draw.text((cx - stw / 2, py0 + 4), sw_lbl, fill=(255, 232, 120, 255), stroke_width=3, stroke_fill=(20, 5, 0, 255), font=f_sw)
     parts = date_str.split()
     short_date = f"{parts[0]} {parts[1]}" if len(parts) >= 2 else date_str
     f_date = ImageFont.truetype(font_path, 112) if font_path else ImageFont.load_default()
@@ -1221,6 +1242,42 @@ def build_topic_visual_png(topics: list[str], out_png: Path, font_path: str) -> 
     return out_png
 
 
+def render_ticker_strip_remotion(
+    ticker_text: str,
+    swami_img: Path | None,
+    out_webm: Path,
+) -> Path | None:
+    """Renders one lightweight seamless-looping Remotion animated bottom ticker bar (1920x84 transparent WebM)."""
+    if not remotion_is_available():
+        return None
+    try:
+        base_url = ensure_local_asset_server()
+        props_file = out_webm.with_suffix(".ticker.props.json")
+        props = {
+            "tickerText": ticker_text,
+            "swamiUrl": _to_http_url(base_url, swami_img),
+        }
+        props_file.write_text(json.dumps(props, ensure_ascii=False), encoding="utf-8")
+        subprocess.run(
+            [
+                "npx", "remotion", "render",
+                "src/index.ts", "TickerStrip", str(out_webm.resolve()),
+                f"--props={props_file.resolve()}",
+                "--frames=0-359",
+                "--image-format=png", "--pixel-format=yuva420p", "--codec=vp8",
+                "--concurrency=2", "--log=error",
+            ],
+            cwd="remotion",
+            check=True,
+        )
+        if out_webm.exists() and out_webm.stat().st_size > 10_000:
+            print(f"Remotion TickerStrip ready: {out_webm.name}")
+            return out_webm
+    except Exception as e:
+        print(f"Remotion TickerStrip skipped: {e}")
+    return None
+
+
 def build_segment_video_remotion(
     smooth_bg: Path,
     deity_png: Path | None,
@@ -1236,6 +1293,10 @@ def build_segment_video_remotion(
     is_intro: bool,
     show_cta_pill: bool,
     font_path: str = "",
+    effective_mode: str = "long",
+    is_dedicated_single_rashi: bool = False,
+    related_photo: Path | None = None,
+    ticker_webm: Path | None = None,
 ) -> bool:
     """Renders Remotion motion graphics (full Short or 7s transparent UI overlay + FFmpeg continuous BG)."""
     if not remotion_is_available():
@@ -1252,12 +1313,15 @@ def build_segment_video_remotion(
                 "chakraUrl": _to_http_url(base_url, chakra_png),
                 "deityUrl": _to_http_url(base_url, deity_png),
                 "zodiacUrl": _to_http_url(base_url, zodiac_png),
+                "swamiUrl": _to_http_url(base_url, swami_img),
+                "relatedPhotoUrl": _to_http_url(base_url, related_photo),
                 "rashiLabel": rashi_label,
                 "heading": clean_marathi_text(part.get("heading", "")),
                 "highlights": [clean_marathi_text(h) for h in part.get("highlights", [])[:3]],
                 "narration": clean_marathi_text(part.get("narration", "")),
                 "topics": part.get("topics", ["money"]),
                 "isHook": (rashi_idx == 0),
+                "showCta": True,
             }
             props_file.write_text(json.dumps(props, ensure_ascii=False), encoding="utf-8")
             rem_silent = out_mp4.with_suffix(".rem.mp4")
@@ -1292,6 +1356,7 @@ def build_segment_video_remotion(
             "deityUrl": "",
             "zodiacUrl": _to_http_url(base_url, zodiac_png),
             "swamiUrl": _to_http_url(base_url, swami_img),
+            "relatedPhotoUrl": _to_http_url(base_url, related_photo),
             "rashiIndex": rashi_idx,
             "rashiLabel": rashi_label,
             "heading": clean_marathi_text(part.get("heading", "")),
@@ -1336,23 +1401,37 @@ def build_segment_video_remotion(
             "-loop", "1", "-i", str(right_visual),
             "-c:v", "libvpx", "-i", str(ui_webm),
         ]
+        has_ticker = bool(ticker_webm and ticker_webm.exists())
+        if has_ticker:
+            inputs.extend(["-stream_loop", "-1", "-c:v", "libvpx", "-i", str(ticker_webm)])
+            audio_map_idx = 5
+        else:
+            audio_map_idx = 4
         right_layer_fc = (
             "[2:v]scale=-1:820[deity];[bg1][deity]overlay=W-w-40:H-h[bg2];"
             if has_deity
             else "[2:v]scale=500:500,format=rgba,fade=t=in:st=0.4:d=0.5:alpha=1[tpv];[bg1][tpv]overlay=W-w-150:160[bg2];"
         )
+        if has_ticker:
+            tail_fc = (
+                "[bg2][ui]overlay=0:0[bg3];"
+                "[4:v]format=yuva420p[tkr];"
+                "[bg3][tkr]overlay=0:H-h[vout]"
+            )
+        else:
+            tail_fc = "[bg2][ui]overlay=0:0[vout]"
         fc = (
             "[1:v]scale=760:760,rotate=2*PI*t/22:c=none:ow=760:oh=760[chk];"
             "[0:v][chk]overlay=W-w+40:30[bg1];"
             f"{right_layer_fc}"
             f"[3:v]format=yuva420p,tpad=stop_mode=clone:stop_duration={hold_sec:.2f},"
             f"fade=t=out:st={fade_out_st:.2f}:d=0.6:alpha=1[ui];"
-            "[bg2][ui]overlay=0:0[vout]"
+            f"{tail_fc}"
         )
         subprocess.run(
             [
                 FFMPEG_EXE, "-y", *inputs, "-i", str(audio_path),
-                "-filter_complex", fc, "-map", "[vout]", "-map", "4:a",
+                "-filter_complex", fc, "-map", "[vout]", "-map", f"{audio_map_idx}:a",
                 "-c:v", "libx264", "-preset", "ultrafast", "-crf", "22", "-threads", "0", "-r", "24",
                 "-c:a", "aac", "-b:a", "192k", "-pix_fmt", "yuv420p",
                 "-t", f"{duration:.2f}", str(out_mp4),
@@ -1615,12 +1694,14 @@ def assemble_with_music(segment_videos: list[Path], music_mp3: Path | None, out_
     )
 
     if music_mp3 and music_mp3.exists():
+        bgm_vol = round(random.uniform(0.05, 0.08), 3)
+        print(f"Mixing BGM: {music_mp3.name} at volume {bgm_vol*100:.1f}% (target 5-8%)")
         subprocess.run(
             [
                 FFMPEG_EXE, "-y",
                 "-i", str(raw_concat),
                 "-stream_loop", "-1", "-i", str(music_mp3),
-                "-filter_complex", "[1:a]volume=0.065[bgm];[0:a][bgm]amix=inputs=2:duration=first:normalize=0[aout]",
+                "-filter_complex", f"[1:a]volume={bgm_vol:.3f}[bgm];[0:a][bgm]amix=inputs=2:duration=first:normalize=0[aout]",
                 "-map", "0:v", "-map", "[aout]",
                 "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
                 "-shortest", str(out_mp4),
@@ -1873,6 +1954,61 @@ def build_1liner_short_video(
     work_dir = out_mp4.parent
     smooth_bg = work_dir / "bg_1liner.mp4"
     prepare_smooth_background(raw_bg, smooth_bg, is_vertical=True)
+
+    # Try Remotion OneLinerShort first (animated glowing Swami, chakra, staggered cards & CTA)
+    if remotion_is_available():
+        try:
+            base_url = ensure_local_asset_server()
+            sw_img = pick_swami_image()
+            parts = date_str.split()
+            day_num = parts[0] if parts else "1"
+            mon_yr = f"{parts[1]} {parts[2]}" if len(parts) >= 3 else date_str
+            aconcat = work_dir / "1liner_aconcat.txt"
+            with open(aconcat, "w", encoding="utf-8") as af:
+                for ap in audio_files:
+                    af.write(f"file '{ap.resolve()}'\n")
+            voice_mp3 = work_dir / "1liner_voice.mp3"
+            subprocess.run([FFMPEG_EXE, "-y", "-f", "concat", "-safe", "0", "-i", str(aconcat), "-c:a", "libmp3lame", "-b:a", "192k", str(voice_mp3)], check=True)
+            total_dur = sum(seg_durations)
+            st_times = []
+            cur_t = seg_durations[0]
+            for i in range(min(12, len(lines_data))):
+                st_times.append(round(cur_t, 2))
+                cur_t += seg_durations[1 + i] if (1 + i) < len(seg_durations) else 3.0
+            n_frames = max(48, int(round(total_dur * 24)))
+            props = {
+                "bgVideoUrl": _to_http_url(base_url, smooth_bg),
+                "chakraUrl": _to_http_url(base_url, chakra_png),
+                "swamiUrl": _to_http_url(base_url, sw_img),
+                "dayNum": day_num,
+                "monthYear": mon_yr,
+                "lines": [{"rashi": clean_marathi_text(it.get("rashi", "")), "text": clean_marathi_text(it.get("text", ""))} for it in lines_data[:12]],
+                "startTimes": st_times,
+            }
+            props_file = work_dir / "1liner.props.json"
+            props_file.write_text(json.dumps(props, ensure_ascii=False), encoding="utf-8")
+            rem_silent = work_dir / "1liner_rem.mp4"
+            subprocess.run(
+                [
+                    "npx", "remotion", "render",
+                    "src/index.ts", "OneLinerShort", str(rem_silent.resolve()),
+                    f"--props={props_file.resolve()}",
+                    f"--frames=0-{n_frames - 1}",
+                    "--concurrency=2", "--log=error",
+                ],
+                cwd="remotion",
+                check=True,
+            )
+            raw_vid = work_dir / "1liner_raw.mp4"
+            subprocess.run(
+                [FFMPEG_EXE, "-y", "-i", str(rem_silent), "-i", str(voice_mp3), "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-t", f"{total_dur:.2f}", str(raw_vid)],
+                check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            )
+            rem_silent.unlink(missing_ok=True)
+            assemble_with_music([raw_vid], music_mp3, out_mp4)
+            return
+        except Exception as e:
+            print(f"Remotion OneLinerShort fallback to FFmpeg/Pillow: {e}")
 
     # Render static header overlay (calendar date badge + भाग्यचक्र आजचे राशीभविष्य)
     hdr = Image.new("RGBA", (1080, 380), (0, 0, 0, 0))
@@ -2145,6 +2281,26 @@ def main():
     smooth_bg = work_dir / "bg_smooth.mp4"
     prepare_smooth_background(raw_bg, smooth_bg, is_vertical)
 
+    # Fetch optional related Pixabay photo for festivals/specials (gracefully skipped if no API key)
+    related_photo_path = None
+    if effective_mode in ("festival", "festival_auto", "margashirsha_guruvar", "weekly", "monthly", "annual_2027"):
+        try:
+            from fetch_backgrounds import fetch_pixabay_photo
+            photo_query = "indian temple diya spiritual" if not special_title_hint else f"{special_title_hint} indian festival diya"
+            related_photo_path = fetch_pixabay_photo(photo_query, work_dir / "related_photo.jpg")
+        except Exception as pe:
+            print(f"Related photo fetch skipped: {pe}")
+
+    # Render seamless-looping Remotion bottom TickerStrip once for all landscape videos
+    ticker_webm = None
+    if not is_vertical:
+        ticker_txt = (
+            f"॥ श्री स्वामी समर्थ ॥ • {date_str} ({weekday_mr}) विशेष राशीभविष्य • "
+            f"दररोज अचूक पंचांग व १२ राशींचे भविष्य पाहण्यासाठी भाग्यचक्र चॅनेल सबस्क्राईब करा • "
+            f"कमेंटमध्ये श्री स्वामी समर्थ नक्की लिहा 🙏"
+        )
+        ticker_webm = render_ticker_strip_remotion(ticker_txt, pick_swami_image(), work_dir / "ticker_strip.webm")
+
     segment_videos = []
     chapters = []
     elapsed_sec = 0.0
@@ -2211,7 +2367,8 @@ def main():
             rashi_label = ""
         show_cta_pill = True
 
-        swami_img = pick_swami_image() if idx == 0 else None
+        # Compulsory Swami Samarth image on ALL segments (intro, rashi 1-12, extro, shorts)
+        swami_img = pick_swami_image()
         sfx_mp3 = work_dir / f"seg_{idx:02d}_sfx.mp3"
         final_seg_audio = mix_segment_sfx(
             mp3_path, sfx_mp3, duration, is_intro=(idx == 0),
@@ -2222,6 +2379,10 @@ def main():
             part, rashi_label, final_seg_audio, duration, seg_mp4,
             is_vertical=is_vertical, is_intro=(idx == 0), show_cta_pill=show_cta_pill,
             font_path=font_path,
+            effective_mode=effective_mode,
+            is_dedicated_single_rashi=is_dedicated_single_rashi,
+            related_photo=related_photo_path,
+            ticker_webm=ticker_webm,
         )
         if not used_remotion:
             build_segment_video(

@@ -3,6 +3,9 @@ name: Sync 10 Pixabay Backgrounds to Assets (Run Once)
 on:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build_and_upload:
     runs-on: ubuntu-24.04
@@ -56,7 +59,20 @@ jobs:
           YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
         run: python -u fetch_backgrounds.py
+
+
+      - name: Commit & push synced Pixabay backgrounds
+        run: |
+          if ls assets/backgrounds/pixabay_*.mp4 1> /dev/null 2>&1; then
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+            git add assets/backgrounds/pixabay_*.mp4
+            git diff --cached --quiet || (git commit -m "chore: sync Pixabay background videos" && git push)
+          else
+            echo "No new Pixabay videos found to commit."
+          fi
 
       - name: Notify Telegram on failure or cancellation
         if: failure() || cancelled()

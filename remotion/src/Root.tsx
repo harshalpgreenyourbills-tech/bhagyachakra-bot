@@ -1,6 +1,11 @@
 import React from "react";
 import { Composition } from "remotion";
-import { RashiSegmentComp, ShortEnergeticComp } from "./BhagyaChakraCompositions";
+import {
+  OneLinerShortComp,
+  RashiSegmentComp,
+  ShortEnergeticComp,
+  TickerStripComp,
+} from "./BhagyaChakraCompositions";
 
 export const RemotionRoot: React.FC = () => {
   return (
@@ -18,6 +23,7 @@ export const RemotionRoot: React.FC = () => {
           deityUrl: "",
           zodiacUrl: "",
           swamiUrl: "",
+          relatedPhotoUrl: "",
           rashiIndex: 1,
           rashiLabel: "मेष राशी",
           heading: "मेष राशी - आजचे भविष्य",
@@ -28,7 +34,25 @@ export const RemotionRoot: React.FC = () => {
           luckyColorHex: "#FF9800",
           luckyNumber: "९",
           isIntro: false,
-          showCta: false,
+          showCta: true,
+          hideTopBar: false,
+          isDedicatedSingleRashi: false,
+          dateBadge: "",
+          tickerText: "",
+          durationSec: 15,
+        }}
+      />
+      <Composition
+        id="TickerStrip"
+        component={TickerStripComp}
+        durationInFrames={360}
+        fps={24}
+        width={1920}
+        height={84}
+        defaultProps={{
+          tickerText:
+            "॥ श्री स्वामी समर्थ ॥ • दररोज अचूक पंचांग व १२ राशींचे भविष्य पाहण्यासाठी भाग्यचक्र चॅनेल सबस्क्राईब करा • कमेंटमध्ये श्री स्वामी समर्थ नक्की लिहा 🙏",
+          swamiUrl: "",
         }}
       />
       <Composition
@@ -43,12 +67,32 @@ export const RemotionRoot: React.FC = () => {
           chakraUrl: "",
           deityUrl: "",
           zodiacUrl: "",
+          swamiUrl: "",
+          relatedPhotoUrl: "",
           rashiLabel: "मेष राशी",
           heading: "आजच्या ३ भाग्यवान राशी",
           highlights: ["अचानक धनलाभाचे योग", "शुभ रंग: केशरी"],
           narration: "श्री स्वामी समर्थ आज या तीन राशींचे नशीब चमकणार आहे",
           topics: ["money"],
           isHook: false,
+          showCta: true,
+        }}
+      />
+      <Composition
+        id="OneLinerShort"
+        component={OneLinerShortComp}
+        durationInFrames={960}
+        fps={24}
+        width={1080}
+        height={1920}
+        defaultProps={{
+          bgVideoUrl: "",
+          chakraUrl: "",
+          swamiUrl: "",
+          dayNum: "१९",
+          monthYear: "डिसेंबर २०२६",
+          lines: [],
+          startTimes: [],
         }}
       />
     </>

@@ -6,3 +6,4 @@ google-auth-oauthlib>=1.2.0
 pytz>=2024.1
 imageio-ffmpeg
 mutagen
+requests>=2.31.0
