@@ -1015,7 +1015,7 @@ def render_marathi_thumbnail(
                 draw.text((610, y_cur), line, fill=(255, 225, 95, 255), stroke_width=6, stroke_fill=(25, 5, 10, 255), font=f_big)
                 y_cur += 98
             draw.rounded_rectangle([610, 495, 1210, 580], radius=18, fill=(255, 210, 40, 245))
-            draw.text((640, 509), "मुहूर्त • १२ राशी • उपाय", fill=(30, 10, 10, 255), font=f_sub)
+            draw.text((640, 509), "मुहूर्त | १२ राशी | उपाय", fill=(30, 10, 10, 255), font=f_sub)
             img.convert("RGB").save(str(out_png), "PNG", quality=95)
             return
 
