@@ -46,7 +46,7 @@ export const RemotionRoot: React.FC = () => {
       <Composition
         id="FestivalSpecial"
         component={FestivalSpecialComp}
-        durationInFrames={360}
+        durationInFrames={480}
         fps={24}
         width={1920}
         height={1080}
@@ -83,7 +83,7 @@ export const RemotionRoot: React.FC = () => {
       <Composition
         id="ShortEnergetic"
         component={ShortEnergeticComp}
-        durationInFrames={240}
+        durationInFrames={1080}
         fps={24}
         width={1080}
         height={1920}

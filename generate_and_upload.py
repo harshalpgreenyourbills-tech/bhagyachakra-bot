@@ -276,6 +276,42 @@ def get_festival_pixabay_query(fest_name: str) -> str:
     return "indian temple diya marigold flowers festival spiritual"
 
 
+def smart_truncate_title(title: str, max_len: int = 98) -> str:
+    t = re.sub(r"\s+", " ", (title or "").strip())
+    if len(t) <= max_len:
+        return t
+    cut = t[:max_len]
+    for sep in (" | ", " - ", " — ", " "):
+        idx = cut.rfind(sep)
+        if idx >= 40:
+            return cut[:idx].rstrip(" |-—•")
+    return cut.rstrip(" |-—•")
+
+
+def fetch_cloudflare_flux_image(prompt: str, out_png: Path) -> Path | None:
+    """Optional free Cloudflare Workers AI (FLUX.1 [schnell]) 16:9 background generator for Festival Special."""
+    account_id = os.environ.get("CLOUDFLARE_ACCOUNT_ID", "").strip()
+    api_token = os.environ.get("CLOUDFLARE_API_TOKEN", "").strip()
+    if not account_id or not api_token:
+        return None
+    try:
+        import base64, requests
+        url = f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run/@cf/black-forest-labs/flux-1-schnell"
+        headers = {"Authorization": f"Bearer {api_token}", "Content-Type": "application/json"}
+        payload = {"prompt": prompt, "num_steps": 4}
+        r = requests.post(url, headers=headers, json=payload, timeout=45)
+        r.raise_for_status()
+        b64_img = (r.json().get("result") or {}).get("image", "")
+        if not b64_img:
+            return None
+        out_png.write_bytes(base64.b64decode(b64_img))
+        print(f"Cloudflare FLUX generated fresh festival background: {out_png.name}")
+        return out_png
+    except Exception as e:
+        print(f"Cloudflare FLUX skipped (falling back to Pixabay): {e}")
+        return None
+
+
 def load_festivals() -> list[dict]:
     fpath = ASSETS_DIR / "festivals.json"
     if fpath.exists():
@@ -450,25 +486,36 @@ JSON फॉरमॅट:
     elif mode in ("festival", "festival_auto"):
         fest_name = special_title_hint or "विशेष सण व शुभ योग"
         prompt = f"""
-तुम्ही 'भाग्यचक्र' YouTube चॅनेलसाठी '{fest_name}' या सणावर आधारित ८ ते १० मिनिटांचा विशेष व्हिडिओ लिहीत आहात.
-सणाची माहिती: {fest_name} | संदर्भ दिनांक: {date_str}
+तुम्ही 'भाग्यचक्र' YouTube चॅनेलसाठी '{fest_name}' या सणावर आधारित ६ ते ७.५ मिनिटांचा अतिशय खिळवून ठेवणारा, भक्ती व पंचांग विशेष व्हिडिओ लिहीत आहात.
+सणाची अचूक तारीख: {date_str} ({weekday_mr}) | आराध्य दैवत: {god_name}
 पंचांग व संदर्भ: {panchang_facts}
-भाषा नियम: शुद्ध नैसर्गिक मराठी, वेळ व तिथी शब्दांत, रोबोटिक वाक्ये टाळा, heading/highlights मध्ये इमोजी नकोत.
 
-१५ भागांच्या JSON फॉरमॅटमध्ये माहिती द्या:
-- Part 1 (id: "intro"): ३० सेकंद — '{fest_name}' चे महत्त्व आणि सबस्क्राईब आवाहन.
-- Part 2 (id: "panchang"): १ मिनिट — नेमकी तिथी, शुभ मुहूर्त, पूजा विधी आणि काय करावे व काय टाळावे.
-- Part 3 ते 14 (id: "rashi_1" ते "rashi_12"): मेष ते मीन प्रत्येक राशीसाठी '{fest_name}' निमित्त कोणते विशेष फळ मिळेल आणि **शेवटी प्रत्येक राशीसाठी १ अचूक सण-विशेष उपाय** (highlights मध्ये ३रा मुद्दा `"विशेष उपाय: ..."`).
-- Part 15 (id: "extro"): २० सेकंद — शुभेच्छा, सबस्क्राईब आवाहन आणि "{deity_chant}" चा जयघोष.
+महत्त्वाचे नियम:
+- या फेस्टिव्ह व्हिडिओमध्ये **१२ राशींचे भविष्य किंवा राशींचे लोगो अजिबात ठेवू नका!**
+- पूर्ण व्हिडिओ फक्त सणाचे महत्त्व, कथा, अचूक मुहूर्त, पूजा विधी, नियम, जीवन-प्रभाव (धन, नोकरी/व्यवसाय, प्रवास, कुटुंब, आरोग्य) आणि खास उपाय/मंत्र यावरच ठेवा.
+- वाक्ये छोटी, जिवंत आणि गोष्ट सांगितल्यासारखी ठेवा — कोणत्याही वाक्याची पुनरावृत्ती नको.
+- वेळ व तिथी शब्दांत लिहा; heading/highlights मध्ये इमोजी नकोत.
+
+१० भागांच्या JSON फॉरमॅटमध्ये माहिती द्या (प्रत्येक भागात अचूक `topics` यादी द्या: "money", "career", "travel", "family", "health", "remedy" यापैकी योग्य):
+- Part 1 (`id: "intro"`): ३०–४० सेकंद — दमदार हुक ("ही १ चूक अजिबात टाळा / हा दुर्मिळ योग") व सबस्क्राईब आवाहन.
+- Part 2 (`id: "story_1"`): ५०–६० सेकंद — '{fest_name}' ची रोचक पौराणिक कथा (भाग १).
+- Part 3 (`id: "story_2"`): ५०–६० सेकंद — कथेचा मुख्य संदेश व आजच्या काळातील अर्थ (भाग २).
+- Part 4 (`id: "panchang"`): ४५–५५ सेकंद — अचूक तारीख ({date_str}), तिथी, शुभ मुहूर्त व पारणा वेळ.
+- Part 5 (`id: "puja"`): ४५–५५ सेकंद — पायरी-पायरीने पूजा विधी व आवश्यक साहित्य.
+- Part 6 (`id: "dos_donts"`): ४०–५० सेकंद — काय करावे आणि काय अजिबात टाळावे.
+- Part 7 (`id: "life_money_job"`): ४०–५० सेकंद — आर्थिक प्रगती (`money`), नोकरी/व्यवसाय (`career`) यांसाठी या सणाचे खास मार्गदर्शन.
+- Part 8 (`id: "life_travel_family"`): ४०–५० सेकंद — प्रवास (`travel`), कुटुंब सुख (`family`) व आरोग्य (`health`) नियम.
+- Part 9 (`id: "remedies"`): ४०–५० सेकंद — ३ शक्तिशाली सण-विशेष उपाय व मुख्य मंत्र.
+- Part 10 (`id: "extro"`): २०–२५ सेकंद — शुभेच्छा, सबस्क्राईब आवाहन आणि "{deity_chant}" चा जयघोष.
 
 JSON फॉरमॅट:
 {{
-  "title": "{fest_name} विशेष राशीभविष्य व अचूक उपाय | शुभ मुहूर्त व १२ राशींवर प्रभाव | Bhagya Chakra",
+  "title": "{fest_name} {date_str} | शुभ मुहूर्त, कथा व अचूक उपाय | Bhagya Chakra",
   "festival_badge": "{fest_name[:16]}",
-  "description": "{fest_name} निमित्त शुभ मुहूर्त, पूजा विधी आणि १२ राशींसाठी विशेष उपाय. #BhagyaChakra #मराठीसण",
-  "tags": ["{fest_name}", "मराठी सण उपाय", "Bhagya Chakra", "राशीभविष्य मराठी"],
+  "description": "{fest_name} ({date_str}) शुभ मुहूर्त, पौराणिक कथा, पूजा विधी आणि विशेष उपाय. #BhagyaChakra #मराठीसण",
+  "tags": ["{fest_name}", "मराठी सण उपाय", "शुभ मुहूर्त", "Bhagya Chakra"],
   "parts": [
-    {{"id": "intro", "rashi_index": 0, "heading": "{fest_name} विशेष मार्गदर्शन", "highlights": ["अचूक शुभ मुहूर्त व विधी", "काय करावे आणि काय टाळावे", "१२ राशींसाठी खास उपाय"], "narration": "..."}}
+    {{"id": "intro", "rashi_index": 0, "topics": ["remedy", "family"], "heading": "{fest_name} विशेष मार्गदर्शन", "highlights": ["अचूक शुभ मुहूर्त व तिथी", "रोचक पौराणिक कथा व विधी", "काय करावे आणि काय टाळावे"], "narration": "..."}}
   ]
 }}
 """
@@ -1015,7 +1062,7 @@ def render_marathi_thumbnail(
                 draw.text((610, y_cur), line, fill=(255, 225, 95, 255), stroke_width=6, stroke_fill=(25, 5, 10, 255), font=f_big)
                 y_cur += 98
             draw.rounded_rectangle([610, 495, 1210, 580], radius=18, fill=(255, 210, 40, 245))
-            draw.text((640, 509), "मुहूर्त • १२ राशी • उपाय", fill=(30, 10, 10, 255), font=f_sub)
+            draw.text((640, 509), "मुहूर्त | १२ राशी | उपाय", fill=(30, 10, 10, 255), font=f_sub)
             img.convert("RGB").save(str(out_png), "PNG", quality=95)
             return
 
@@ -1354,13 +1401,13 @@ def build_segment_video_remotion(
         props_file = out_mp4.with_suffix(".props.json")
 
         if is_vertical:
-            n_frames = max(24, int(round(duration * 24)))
+            n_frames = min(1080, max(24, int(round(duration * 24))))
             props = {
                 "bgVideoUrl": _to_http_url(base_url, smooth_bg),
                 "chakraUrl": _to_http_url(base_url, chakra_png),
-                "deityUrl": _to_http_url(base_url, deity_png),
+                "deityUrl": "",
                 "zodiacUrl": _to_http_url(base_url, zodiac_png),
-                "swamiUrl": _to_http_url(base_url, swami_img),
+                "swamiUrl": _to_http_url(base_url, swami_img) if (rashi_idx == 0) else "",
                 "relatedPhotoUrl": _to_http_url(base_url, related_photo),
                 "rashiLabel": rashi_label,
                 "heading": clean_marathi_text(part.get("heading", "")),
@@ -1743,7 +1790,7 @@ def build_segment_video(
         "-map", f"{audio_idx}:a",
         "-c:v", "libx264", "-preset", "ultrafast", "-crf", "23", "-threads", "0", "-r", "24",
         "-c:a", "aac", "-b:a", "192k", "-pix_fmt", "yuv420p",
-        "-t", f"{duration:.2f}",
+        "-t", f"{duration:.2f}", "-shortest",
         str(out_mp4),
     ]
     subprocess.run(cmd, check=True)
@@ -1778,6 +1825,16 @@ def assemble_with_music(segment_videos: list[Path], music_mp3: Path | None, out_
         )
     else:
         shutil.move(str(raw_concat), str(out_mp4))
+
+    try:
+        probe = subprocess.run(
+            ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", str(out_mp4)],
+            capture_output=True, text=True, check=True,
+        )
+        final_dur = float(probe.stdout.strip() or 0)
+        print(f"Final assembled video duration verified: {final_dur:.1f}s ({out_mp4.name})")
+    except Exception as e:
+        print(f"Duration verification skipped: {e}")
 
 
 def compute_publish_at_utc(hour_ist: int | None, minute_ist: int) -> str | None:
@@ -1814,7 +1871,7 @@ def upload_to_youtube(
 
     body = {
         "snippet": {
-            "title": title[:95],
+            "title": smart_truncate_title(title, 98),
             "description": description,
             "tags": tags[:15],
             "categoryId": "22",
@@ -2203,21 +2260,39 @@ def main():
         print(f"Auto Series Queue resolved for {now_ist_date}: mode={effective_mode}, rashi={effective_rashi_name or 'ALL'}")
 
     special_title_hint = args.festival_name.strip()
+    fest_match = None
     if effective_mode == "festival_auto":
         fest_match = get_upcoming_festival(now_ist_date, min_days=2, max_days=2)
         if not fest_match:
             print("No festival is 2 days away today. Skipping festival_auto cleanly.")
             return
         special_title_hint = fest_match["name"]
-        print(f"Auto-triggered festival video (2 days ahead): {special_title_hint}")
+        print(f"Auto-triggered festival video (2 days ahead): {special_title_hint} ({fest_match.get('date')})")
+    elif effective_mode == "festival" and special_title_hint:
+        for f_item in load_festivals():
+            if special_title_hint in f_item.get("name", "") or f_item.get("name", "") in special_title_hint:
+                fest_match = f_item
+                break
 
-    target_date = get_target_date(effective_mode)
+    if fest_match and fest_match.get("date"):
+        f_dt = datetime.date.fromisoformat(fest_match["date"])
+        target_date = datetime.datetime(f_dt.year, f_dt.month, f_dt.day, 8, 0, tzinfo=IST)
+    else:
+        target_date = get_target_date(effective_mode)
     date_str = f"{target_date.day} {MARATHI_MONTHS[target_date.month]} {target_date.year}"
     weekday_idx = target_date.weekday()
     weekday_mr = MARATHI_DAYS[weekday_idx]
     if effective_mode == "margashirsha_guruvar":
         god_name, deity_filename = GOD_NAME_MAPPING[4]  # महालक्ष्मी माता (friday_lakshmi.png)
         dedication_line, deity_chant = WEEKDAY_DEVOTION_MAPPING[4]
+    elif effective_mode in ("festival", "festival_auto") and fest_match:
+        god_name = fest_match.get("god_name", "श्री स्वामी समर्थ")
+        deity_filename = fest_match.get("deity_file", "thursday_swami.png")
+        deity_chant = fest_match.get("deity_chant", "॥ श्री स्वामी समर्थ ॥")
+        dedication_line = f"{god_name} यांच्या चरणी अर्पण."
+    elif effective_mode in ("festival", "festival_auto"):
+        god_name, deity_filename = "श्री स्वामी समर्थ", "thursday_swami.png"
+        dedication_line, deity_chant = "श्री स्वामी समर्थांच्या चरणी अर्पण.", "॥ श्री स्वामी समर्थ ॥"
     else:
         god_name, deity_filename = GOD_NAME_MAPPING[weekday_idx]
         dedication_line, deity_chant = WEEKDAY_DEVOTION_MAPPING[weekday_idx]
@@ -2373,6 +2448,14 @@ def main():
                 f"दररोज अचूक पंचांग व १२ राशींचे भविष्य पाहण्यासाठी भाग्यचक्र चॅनेल सबस्क्राईब करा • "
                 f"कमेंटमध्ये श्री स्वामी समर्थ नक्की लिहा 🙏"
             )
+        if effective_mode in ("festival", "festival_auto"):
+            cf_prompt = (
+                f"cinematic sacred Indian temple atmosphere for {get_festival_pixabay_query(special_title_hint)}, "
+                "warm glowing oil lamps diyas, royal saffron maroon and gold lighting, ultra detailed devotional background, no text, no watermark, 16:9"
+            )
+            cf_img = fetch_cloudflare_flux_image(cf_prompt, work_dir / "cf_festival_bg.png")
+            if cf_img and cf_img.exists():
+                related_photo_path = cf_img
         ticker_webm = render_ticker_strip_remotion(ticker_txt, pick_swami_image(), work_dir / "ticker_strip.webm")
 
     segment_videos = []
@@ -2391,8 +2474,8 @@ def main():
         if effective_mode == "long" and idx == 0:
             part["heading"] = f"{date_str} ({weekday_mr}) विशेष राशीभविष्य"
         clean_narration = sanitize_marathi_narration(part["narration"])
-        if is_vertical and len(clean_narration) > 220:
-            clean_narration = clean_narration[:220].rsplit(" ", 1)[0] + "."
+        if is_vertical and len(clean_narration) > 155:
+            clean_narration = clean_narration[:155].rsplit(" ", 1)[0] + "."
         seg_rate = "+15%" if is_vertical else "+9%"
         duration, fell_back = generate_segment_audio(
             clean_narration, gemini_voice, edge_voice, mp3_path, rate=seg_rate, force_edge=use_edge_uniform
