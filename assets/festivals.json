@@ -5,7 +5,7 @@
     "focus": "एकादशीचे पुण्य, उपवास नियम आणि १२ राशींचे विशेष लाभ",
     "god_name": "भगवान श्रीकृष्ण व श्री विष्णू",
     "deity_chant": "जय श्रीकृष्ण!",
-    "deity_file": "thursday_swami.png"
+    "deity_file": "thursday_vishnu.png"
   },
   {
     "date": "2026-12-23",
@@ -13,7 +13,7 @@
     "focus": "दत्त जन्मोत्सव मुहूर्त, पूजा विधी आणि १२ राशींसाठी गुरुकृपा उपाय",
     "god_name": "श्री दत्त महाराज व श्री स्वामी समर्थ",
     "deity_chant": "॥ श्री गुरुदेव दत्त ॥ ॥ श्री स्वामी समर्थ ॥",
-    "deity_file": "thursday_swami.png"
+    "deity_file": "gurudatta.png"
   },
   {
     "date": "2026-12-26",
@@ -21,7 +21,7 @@
     "focus": "चंद्रोदय वेळ, गणेश पूजन आणि १२ राशींचे संकटहरण उपाय",
     "god_name": "श्री गणपती बाप्पा",
     "deity_chant": "गणपती बाप्पा मोरया!",
-    "deity_file": "thursday_swami.png"
+    "deity_file": "ganpati.png"
   },
   {
     "date": "2027-01-15",
@@ -29,7 +29,7 @@
     "focus": "पुण्यकाळ मुहूर्त, तिळगुळ दान आणि १२ राशींवर सूर्य गोचराचा प्रभाव",
     "god_name": "सूर्यदेव",
     "deity_chant": "ॐ सूर्याय नमः!",
-    "deity_file": "thursday_swami.png"
+    "deity_file": "sunday_surya.png"
   },
   {
     "date": "2027-03-06",
@@ -37,7 +37,7 @@
     "focus": "चार प्रहर पूजा मुहूर्त, शिव अभिषेक आणि १२ राशींचे विशेष उपाय",
     "god_name": "भगवान महादेव",
     "deity_chant": "हर हर महादेव!",
-    "deity_file": "thursday_swami.png"
+    "deity_file": "monday_shiva.png"
   },
   {
     "date": "2027-03-22",
@@ -61,7 +61,7 @@
     "focus": "रामनवमी मध्यान्ह मुहूर्त आणि १२ राशींसाठी श्रीराम कृपा उपाय",
     "god_name": "प्रभू श्रीराम",
     "deity_chant": "जय श्रीराम!",
-    "deity_file": "thursday_swami.png"
+    "deity_file": "shriram.png"
   },
   {
     "date": "2027-04-20",
@@ -69,7 +69,7 @@
     "focus": "सूर्योदय पूजन आणि १२ राशींसाठी बल-बुद्धी व यशप्राप्ती उपाय",
     "god_name": "श्री हनुमान",
     "deity_chant": "जय श्रीराम! जय बजरंगबली!",
-    "deity_file": "thursday_swami.png"
+    "deity_file": "tuesday_hanuman.png"
   },
   {
     "date": "2027-05-09",
@@ -77,7 +77,7 @@
     "focus": "सोने खरेदी व दान मुहूर्त आणि १२ राशींचे अक्षय धनयोग",
     "god_name": "श्री स्वामी समर्थ",
     "deity_chant": "॥ श्री स्वामी समर्थ ॥",
-    "deity_file": "thursday_swami.png"
+    "deity_file": "friday_lakshmi.png"
   },
   {
     "date": "2027-07-14",
@@ -85,7 +85,7 @@
     "focus": "विठ्ठल भक्ती, चातुर्मास नियम आणि १२ राशींचे शुभ फळ",
     "god_name": "भगवान श्रीकृष्ण व श्री विष्णू",
     "deity_chant": "जय श्रीकृष्ण!",
-    "deity_file": "thursday_swami.png"
+    "deity_file": "thursday_vishnu.png"
   },
   {
     "date": "2027-07-18",
@@ -101,7 +101,7 @@
     "focus": "नागपंचमी पूजन विधी आणि १२ राशींसाठी कालसर्प व दोष निवारण",
     "god_name": "श्री स्वामी समर्थ",
     "deity_chant": "॥ श्री स्वामी समर्थ ॥",
-    "deity_file": "thursday_swami.png"
+    "deity_file": "monday_shiva.png"
   },
   {
     "date": "2027-08-17",
@@ -115,9 +115,9 @@
     "date": "2027-08-25",
     "name": "श्रीकृष्ण जन्माष्टमी",
     "focus": "मध्यरात्री पूजा मुहूर्त आणि १२ राशींसाठी सुख-समृद्धी उपाय",
-    "god_name": "श्री स्वामी समर्थ",
-    "deity_chant": "॥ श्री स्वामी समर्थ ॥",
-    "deity_file": "thursday_swami.png"
+    "god_name": "भगवान श्रीकृष्ण",
+    "deity_chant": "जय श्रीकृष्ण!",
+    "deity_file": "wednesday_krishna.png"
   },
   {
     "date": "2027-09-04",
@@ -125,7 +125,7 @@
     "focus": "गणेश प्रतिष्ठापना मुहूर्त आणि १२ राशींचे विघ्नहर्ता उपाय",
     "god_name": "श्री गणपती बाप्पा",
     "deity_chant": "गणपती बाप्पा मोरया!",
-    "deity_file": "thursday_swami.png"
+    "deity_file": "ganpati.png"
   },
   {
     "date": "2027-09-30",
@@ -133,7 +133,7 @@
     "focus": "घटस्थापना मुहूर्त, नऊ दिवसांचे रंग आणि १२ राशींचे देवी कृपा फल",
     "god_name": "माँ दुर्गा व महालक्ष्मी माता",
     "deity_chant": "जय माता दी!",
-    "deity_file": "thursday_swami.png"
+    "deity_file": "friday_lakshmi.png"
   },
   {
     "date": "2027-10-09",
@@ -149,6 +149,6 @@
     "focus": "लक्ष्मीपूजन प्रदोष व स्थिर लग्न मुहूर्त आणि १२ राशींचे महालक्ष्मी योग",
     "god_name": "महालक्ष्मी माता व श्री गणेश",
     "deity_chant": "जय महालक्ष्मी!",
-    "deity_file": "thursday_swami.png"
+    "deity_file": "friday_lakshmi.png"
   }
 ]

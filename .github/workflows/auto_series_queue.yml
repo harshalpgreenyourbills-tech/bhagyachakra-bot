@@ -57,7 +57,7 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
-        run: python -u generate_and_upload.py --mode auto_series_queue --publish-hour-ist 11 --publish-minute-ist 30
+        run: python -u generate_and_upload.py --mode auto_series_queue --publish-hour-ist 13 --publish-minute-ist 0
 
       - name: Notify Telegram on failure or cancellation
         if: failure() || cancelled()

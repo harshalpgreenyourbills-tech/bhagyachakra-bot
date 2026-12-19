@@ -219,14 +219,21 @@ def pick_voice(mode: str, target_date: datetime.datetime) -> tuple[str, str]:
     return ("Gacrux", "mr-IN-ManoharNeural")
 
 
-def pick_background_video() -> Path:
+def get_shuffled_background_pool() -> list[Path]:
     bg_dir = ASSETS_DIR / "backgrounds"
     candidates = sorted(bg_dir.glob("*.mp4"))
     pix_candidates = sorted(ASSETS_DIR.rglob("*pixabay*.mp4"))
     all_cands = candidates + [p for p in pix_candidates if p not in candidates]
-    if all_cands:
-        return random.choice(all_cands)
-    return bg_dir / "celestial.mp4"
+    if not all_cands:
+        fallback = bg_dir / "celestial.mp4"
+        return [fallback]
+    pool = list(all_cands)
+    random.shuffle(pool)
+    return pool
+
+
+def pick_background_video() -> Path:
+    return get_shuffled_background_pool()[0]
 
 
 def pick_swami_image() -> Path | None:
@@ -406,6 +413,19 @@ def generate_content_with_gemini(
     panchang_facts = fetch_verified_panchang(client, date_str, weekday_mr, target_dt=target_dt)
     strategy_context = load_strategy_notes()
 
+    daily_hooks_by_weekday = {
+        0: "सोमवारचा खास प्रश्न: आज महादेवाच्या कृपेने कोणत्या ३ राशींची रखडलेली कामे सुटणार आणि कोणी प्रवासात सावध राहावे?",
+        1: "मंगळवारचा धक्कादायक इशारा: आज आर्थिक व्यवहारात या २ राशींनी घाई टाळावी, तर या ३ राशींना मोठी संधी चालून येणार!",
+        2: "बुधवारचा व्यावसायिक वेध: आज नोकरी-धंद्यात कोणत्या ३ राशींना अनपेक्षित लाभ आणि कोणाला गुप्त शत्रूंपासून जपावे लागेल?",
+        3: "गुरुवारचा स्वामी संदेश: आज कोणत्या ३ राशींवर विशेष गुरुकृपा बरसणार आणि आजचा सर्वात प्रभावी उपाय कोणता?",
+        4: "शुक्रवारचा धनयोग अलर्ट: महालक्ष्मीच्या कृपेने आज कोणत्या ३ राशींच्या हाती अचानक पैसा येणार आणि कोणी खर्च नियंत्रित ठेवावा?",
+        5: "शनिवारचा सावधगिरीचा इशारा: आज शनिदेवांच्या कृपेने कोणाचे नशीब बदलणार आणि कोणत्या २ राशींनी वादविवाद टाळावेत?",
+        6: "रविवारचा आत्मविश्वास व यश योग: आज सूर्यदेवांच्या तेजाने कोणत्या ३ राशींना मान-सन्मान व यश मिळणार?",
+    }
+    daily_hook_style = daily_hooks_by_weekday.get(
+        target_dt.weekday() if target_dt else datetime.datetime.now(IST).weekday(),
+        "आज कोणत्या ३ राशींचे नशीब चमकणार आणि कोणत्या २ राशींनी सावध राहावे?",
+    )
     if mode == "long":
         prompt = f"""
 तुम्ही एक अनुभवी वैदिक ज्योतिषी आणि 'भाग्यचक्र' (Bhagya Chakra) YouTube चॅनेलचे स्क्रिप्ट लेखक आहात.
@@ -424,7 +444,7 @@ def generate_content_with_gemini(
 4. heading मध्ये तारीख नेहमी अंकातच ({date_str}) लिहा (शब्दांत नको), आणि heading व highlights मध्ये कोणतेही इमोजी किंवा विशेष चिन्हे वापरू नका.
 
 खालील १५ भागांच्या अचूक JSON फॉरमॅटमध्येच माहिती द्या:
-- Part 1 (id: "intro"): सुरुवात कधीही "नमस्कार" किंवा "स्वागत" ने करू नका! थेट **"श्री स्वामी समर्थ!"** या उद्घोषणेने सुरुवात करा आणि प्रेक्षकांना सांगा **"आत्ताच कमेंटमध्ये 'श्री स्वामी समर्थ' नक्की लिहा!"**. त्यानंतर लगेच १५ सेकंदांचा सस्पेन्स हुक द्या (उदा. "आज या ३ राशींचे नशीब चमकणार, पण या २ राशींनी ही एक चूक टाळावी!"). पहिल्या भागात "उद्याचे राशीभविष्य" असा उल्लेख करू नका — फक्त आजच्या सर्व १२ राशींचे भविष्य जाणून घेण्यासाठी व्हिडिओ शेवटपर्यंत पहा असे सांगून पंचांगाकडे वळा.
+- Part 1 (id: "intro"): सुरुवात कधीही "नमस्कार" किंवा "स्वागत" ने करू नका! थेट **"श्री स्वामी समर्थ!"** या उद्घोषणेने सुरुवात करा आणि प्रेक्षकांना सांगा **"आत्ताच कमेंटमध्ये 'श्री स्वामी समर्थ' नक्की लिहा!"**. त्यानंतर लगेच १० ते १५ सेकंदांचा आजच्या वाराशी सुसंगत, दररोज वेगळ्या शैलीतला दमदार Hook द्या (फक्त शैलीचा संदर्भ: "{daily_hook_style}" — **हे वाक्य जसेच्या तसे कधीही कॉपी किंवा रिपीट करू नकोस!** आजच्या खऱ्या तिथी, नक्षत्र, योग व वारानुसार दररोज पूर्णपणे नवीन, नैसर्गिक शब्दांत Hook लिही) आणि सांगा की प्रत्येक राशीच्या अखेरीस अचूक उपाय दिला आहे. पहिल्या भागात "उद्याचे राशीभविष्य" असा उल्लेख करू नका — थेट पंचांगाकडे वळा (वेळ वाचवून AVD वाढवा).
 - Part 2 (id: "panchang"): नेहमीप्रमाणे आटोपशीर (४०-५० सेकंद) — वरील सत्यापित पंचांगानुसार आजचा अमांत महिना, पक्ष, **नेमकी तिथी (नावासह), नेमके नक्षत्र (नावासह), नेमका योग (नावासह)**, सूर्योदय-सूर्यास्त, अभिजीत मुहूर्त आणि **आजचा राहुकाळ** ("दिवस ऑफ राहुकाळ" असे अजिबात लिहू नका) स्पष्ट सांगा. "तिथी, नक्षत्र आणि योग प्रभावी आहेत" असे मोघम वाक्य टाळा, प्रत्यक्षात त्यांची नावे घ्या.
 - Part 3 ते 14 (id: "rashi_1" ते "rashi_12"): मेष ते मीन १२ राशी — व्हिडिओची संपूर्ण लांबी किमान १५ ते १७ मिनिटे पूर्ण होण्यासाठी प्रत्येक राशी सविस्तर (सुमारे ८० ते ९० सेकंद, म्हणजेच प्रत्येक राशीसाठी किमान १,००० ते १,१५० अक्षरे) लिहा:
   * प्रत्येक राशीच्या narration मध्ये आधी करिअर, नोकरी-व्यवसाय, आर्थिक स्थिती, आरोग्य व कौटुंबिक/प्रेमजीवन नैसर्गिक ओघवत्या भाषेत सांगा आणि **अगदी शेवटी (त्या राशीचे भविष्य संपतानाच, संपूर्ण व्हिडिओच्या शेवटी नाही!) त्या राशीसाठीचे खास वैयक्तिक मार्गदर्शन (Rashi-specific guidance) आणि १ अचूक विशेष उपाय द्या** — जेणेकरून प्रत्येक राशीचे प्रेक्षक शेवटपर्यंत व्हिडिओ पाहतील.
@@ -2456,7 +2476,21 @@ def main():
             cf_img = fetch_cloudflare_flux_image(cf_prompt, work_dir / "cf_festival_bg.png")
             if cf_img and cf_img.exists():
                 related_photo_path = cf_img
+        elif effective_mode == "long" and target_date.weekday() == 1:
+            # V9.3 Tuesday-only Cloudflare FLUX trial for Daily Long (zero quota risk on other 6 days)
+            cf_prompt = (
+                "cinematic sacred Indian Hanuman temple courtyard at sunrise, warm saffron golden morning rays, "
+                "glowing brass oil lamps diyas, deep maroon and gold devotional aesthetic, ultra detailed, no text, no watermark, 16:9"
+            )
+            cf_img = fetch_cloudflare_flux_image(cf_prompt, work_dir / "cf_tuesday_daily_bg.png")
+            if cf_img and cf_img.exists():
+                related_photo_path = cf_img
         ticker_webm = render_ticker_strip_remotion(ticker_txt, pick_swami_image(), work_dir / "ticker_strip.webm")
+
+    # V9.3: 14-background shuffled rotation per segment (no consecutive repeat) with per-clip cache
+    bg_pool = get_shuffled_background_pool()
+    smooth_bg_cache: dict[str, Path] = {str(raw_bg): smooth_bg}
+    print(f"Background rotation pool ready: {len(bg_pool)} clips")
 
     segment_videos = []
     chapters = []
@@ -2531,8 +2565,17 @@ def main():
             mp3_path, sfx_mp3, duration, is_intro=(idx == 0),
             rashi_idx=rashi_idx, is_vertical=is_vertical, show_cta_pill=show_cta_pill,
         )
+        seg_raw_bg = bg_pool[idx % len(bg_pool)] if (not is_vertical and len(bg_pool) > 1) else raw_bg
+        seg_key = str(seg_raw_bg)
+        if seg_key not in smooth_bg_cache:
+            cached_bg = work_dir / f"bg_smooth_{seg_raw_bg.stem}.mp4"
+            prepare_smooth_background(seg_raw_bg, cached_bg, is_vertical)
+            smooth_bg_cache[seg_key] = cached_bg
+        seg_smooth_bg = smooth_bg_cache[seg_key]
+        print(f"  -> Segment {idx + 1} background: {seg_raw_bg.name}")
+
         used_remotion = build_segment_video_remotion(
-            smooth_bg, seg_deity_png, chakra_png, zodiac_png, swami_img,
+            seg_smooth_bg, seg_deity_png, chakra_png, zodiac_png, swami_img,
             part, rashi_label, final_seg_audio, duration, seg_mp4,
             is_vertical=is_vertical, is_intro=(idx == 0), show_cta_pill=show_cta_pill,
             font_path=font_path,
@@ -2544,7 +2587,7 @@ def main():
         )
         if not used_remotion:
             build_segment_video(
-                smooth_bg, seg_deity_png, chakra_png, zodiac_png, card_layers, card_pos,
+                seg_smooth_bg, seg_deity_png, chakra_png, zodiac_png, card_layers, card_pos,
                 final_seg_audio, duration, seg_mp4, is_vertical, show_cta_pill=show_cta_pill,
                 rashi_label=rashi_label, font_path=font_path,
                 swami_intro_img=swami_img, is_intro=(idx == 0),

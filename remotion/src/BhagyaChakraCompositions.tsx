@@ -625,13 +625,8 @@ export const RashiSegmentComp: React.FC<SegmentProps> = (props) => {
                 </div>
               </div>
               <TopicBadgesRow topics={props.topics} />
-              <TopicShowcaseCard topics={props.topics} />
             </div>
-          ) : (
-            <div style={{ display: "flex", flexDirection: "column", gap: 14, marginTop: 20 }}>
-              <TopicShowcaseCard topics={props.topics} />
-            </div>
-          )}
+          ) : null}
         </div>
       )}
 
