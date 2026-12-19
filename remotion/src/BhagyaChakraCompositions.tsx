@@ -36,6 +36,7 @@ export interface SegmentProps {
   hideTopBar?: boolean;
   isDedicatedSingleRashi?: boolean;
   dateBadge?: string;
+  hideTopicBadges?: boolean;
   tickerText?: string;
   durationSec?: number;
 }
@@ -624,7 +625,7 @@ export const RashiSegmentComp: React.FC<SegmentProps> = (props) => {
                   शुभ अंक: {props.luckyNumber || "९"}
                 </div>
               </div>
-              <TopicBadgesRow topics={props.topics} />
+              {!props.hideTopicBadges ? <TopicBadgesRow topics={props.topics} /> : null}
             </div>
           ) : null}
         </div>

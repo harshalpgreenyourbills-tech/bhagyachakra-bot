@@ -1326,6 +1326,122 @@ TOPIC_BADGE_LABELS = {
 }
 
 
+
+# V9.4 Narration-Synced Dynamic Topic Visuals (24 Marathi topic categories)
+V94_TOPIC_SPECS = [
+    ("remedy", "विशेष उपाय", "#FFE082", (42, 34, 16), ["उपाय", "अर्पण", "दान", "मंत्र", "जप", "दिवा", "बेलपत्र", "फूल"]),
+    ("warning", "सावधान राहा", "#FF7043", (48, 22, 16), ["सावधान", "काळजी", "टाळा", "चूक", "धोका", "वाद", "तणाव", "रागावर"]),
+    ("money", "धनलाभ योग", "#FFD54F", (42, 36, 14), ["धनलाभ", "पैसे", "पैशा", "आर्थिक", "उत्पन्न", "कमाई", "लाभ", "लक्ष्मी"]),
+    ("investment", "गुंतवणूक संधी", "#A5D6A7", (18, 38, 22), ["गुंतवणूक", "शेअर", "बचत", "सोने", "मालमत्ता खरेदी"]),
+    ("expense", "खर्च नियंत्रण", "#EF9A9A", (46, 20, 22), ["खर्च", "बजेट", "नुकसान", "कर्ज", "उधार"]),
+    ("career", "नोकरी व प्रगती", "#64B5F6", (16, 30, 48), ["नोकरी", "करिअर", "पदोन्नती", "वरिष्ठ", "ऑफिस", "कामकाज", "प्रगती", "संधी"]),
+    ("business", "व्यवसाय वृद्धी", "#81C784", (18, 38, 24), ["व्यवसाय", "व्यापार", "धंदा", "ग्राहक", "भागीदारी", "करार"]),
+    ("govt", "शासकीय कामकाज", "#9FA8DA", (22, 24, 46), ["शासकीय", "सरकारी", "प्रशासन", "अधिकारी"]),
+    ("court", "कायदा व निर्णय", "#B0BEC5", (28, 32, 38), ["कोर्ट", "कचेरी", "कायदेशीर", "खटला", "कागदपत्रे"]),
+    ("travel", "प्रवास / परदेश", "#4DD0E1", (14, 38, 44), ["प्रवास", "परदेश", "यात्रा", "तीर्थयात्रा", "दौरा", "सहल"]),
+    ("vehicle", "वाहन योग / काळजी", "#4FC3F7", (14, 34, 46), ["वाहन", "गाडी", "ड्रायव्हिंग", "वाहन चालव"]),
+    ("property", "घर व मालमत्ता", "#FFB74D", (46, 30, 14), ["मालमत्ता", "जमीन", "फ्लॅट", "बांधकाम", "प्रॉपर्टी"]),
+    ("home", "गृहसौख्य", "#FFCCBC", (46, 28, 22), ["घरात", "गृहसौख्य", "सजावट", "घरगुती"]),
+    ("marriage", "विवाह योग", "#FFAB91", (46, 26, 20), ["विवाह", "लग्न", "मंगळ", "जोडीदार शोध", "संसार"]),
+    ("love", "प्रेमसंबंध", "#F06292", (48, 18, 32), ["प्रेम", "नातेसंबंध", "प्रियकर", "प्रेयसी", "रोमँटिक"]),
+    ("family", "कुटुंब सौख्य", "#F48FB1", (46, 22, 32), ["कुटुंब", "कौटुंबिक", "आई", "वडील", "मुले", "भावंड", "नातेवाईक"]),
+    ("health", "आरोग्य काळजी", "#AED581", (24, 38, 18), ["आरोग्य", "तब्येत", "प्रकृती", "झोप", "आहार", "व्यायाम", "दुखणे", "पोट", "थकवा"]),
+    ("peace", "मनःशांती", "#80DEEA", (14, 36, 40), ["मनःशांती", "शांती", "ध्यान", "योगा", "समाधान", "मन शांत"]),
+    ("exam", "परीक्षा व स्पर्धा", "#CE93D8", (34, 20, 42), ["परीक्षा", "स्पर्धा", "निकाल", "मुलाखत", "अभ्यासक्रम"]),
+    ("education", "शिक्षण यश", "#BA68C8", (32, 18, 42), ["शिक्षण", "विद्यार्थी", "अभ्यास", "कॉलेज", "शाळा", "ज्ञान"]),
+    ("spiritual", "अध्यात्म व भक्ती", "#FFCC80", (46, 30, 14), ["अध्यात्म", "पूजा", "देव", "मंदिर", "भक्ती", "दर्शन", "कृपा", "आशीर्वाद"]),
+    ("friendship", "मित्र व सहकार्य", "#90CAF9", (18, 30, 46), ["मित्र", "सहकारी", "मैत्री", "मदत", "सहकार्य"]),
+    ("energy", "उत्साह व आत्मविश्वास", "#FFB300", (44, 30, 10), ["आत्मविश्वास", "उत्साह", "ऊर्जा", "हिंमत", "धाडस"]),
+    ("luck", "भाग्यवृद्धी", "#FFE57F", (44, 38, 14), ["भाग्य", "नशीब", "शुभ अंक", "शुभ रंग", "चमत्कार"]),
+]
+_V94_META_MAP = {k: (lbl, hx, bg) for k, lbl, hx, bg, _ in V94_TOPIC_SPECS}
+
+
+def extract_topic_timeline(narration: str, duration: float, fallback_topics: list[str] | None = None) -> list[tuple[str, float, float]]:
+    """Scan Marathi narration sentences and return time-synced (topic_key, start_sec, end_sec) spans."""
+    if not narration or duration < 6.0:
+        return []
+    import re
+    raw_sents = [s.strip() for s in re.split(r"[।.!?\n]+", narration) if s.strip()]
+    if not raw_sents:
+        raw_sents = [narration.strip()]
+    total_chars = max(1, sum(len(s) for s in raw_sents))
+    spans: list[tuple[str, float, float]] = []
+    cur_t = 0.0
+    for s in raw_sents:
+        seg_d = max(1.0, (len(s) / total_chars) * duration)
+        matched_key = None
+        for key, _lbl, _hx, _bg, kws in V94_TOPIC_SPECS:
+            if any(kw in s for kw in kws):
+                matched_key = key
+                break
+        if matched_key:
+            end_t = min(duration, cur_t + seg_d)
+            if spans and spans[-1][0] == matched_key:
+                spans[-1] = (matched_key, spans[-1][1], end_t)
+            else:
+                spans.append((matched_key, cur_t, end_t))
+        cur_t += seg_d
+    # Keep spans crisp (at least 3.5s each, merge tiny flicker spans, fill gaps cleanly)
+    if not spans:
+        fb = [t for t in (fallback_topics or ["money", "career", "remedy"]) if t in _V94_META_MAP]
+        if not fb:
+            return []
+        chunk = duration / len(fb)
+        return [(k, round(i * chunk, 2), round((i + 1) * chunk, 2)) for i, k in enumerate(fb)]
+    merged: list[tuple[str, float, float]] = []
+    for k, st, en in spans:
+        if en - st < 3.0 and merged:
+            pk, pst, _pen = merged[-1]
+            merged[-1] = (pk, pst, en)
+        else:
+            merged.append((k, st, en))
+    # Cap at 6 clean transitions per rashi to avoid visual fatigue
+    if len(merged) > 6:
+        step = len(merged) / 6.0
+        picked = [merged[int(i * step)] for i in range(6)]
+        merged = picked
+    # Ensure seamless continuous timing across the full rashi
+    out: list[tuple[str, float, float]] = []
+    for i, (k, _st, _en) in enumerate(merged):
+        st_n = 0.8 if i == 0 else merged[i][1]
+        en_n = (duration - 0.8) if i == len(merged) - 1 else merged[i + 1][1]
+        if en_n > st_n + 1.0:
+            out.append((k, round(st_n, 2), round(en_n, 2)))
+    return out
+
+
+def render_topic_spotlight_png(topic_key: str, out_png: Path, font_path: str) -> Path:
+    """Fast Pillow renderer for a clean glowing V9.4 Narration-Synced Topic Spotlight card (transparent RGBA)."""
+    meta = _V94_META_MAP.get(topic_key, ("विशेष संकेत", "#FFD54F", (42, 34, 16)))
+    label, accent_hex, bg_rgb = meta
+    w, h = 470, 96
+    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(img)
+    r_c = int(accent_hex[1:3], 16)
+    g_c = int(accent_hex[3:5], 16)
+    b_c = int(accent_hex[5:7], 16)
+    # Soft outer shadow + dark royal pill + crisp accent border
+    draw.rounded_rectangle((4, 6, w - 4, h - 4), radius=24, fill=(bg_rgb[0], bg_rgb[1], bg_rgb[2], 232), outline=(r_c, g_c, b_c, 255), width=4)
+    # Left glowing icon medallion
+    cx, cy, rad = 52, h // 2, 28
+    draw.ellipse((cx - rad, cy - rad, cx + rad, cy + rad), fill=(r_c, g_c, b_c, 45), outline=(r_c, g_c, b_c, 235), width=3)
+    # Crisp geometric emblem inside medallion
+    draw.ellipse((cx - 10, cy - 10, cx + 10, cy + 10), fill=(r_c, g_c, b_c, 255))
+    draw.ellipse((cx - 4, cy - 4, cx + 4, cy + 4), fill=(bg_rgb[0], bg_rgb[1], bg_rgb[2], 255))
+    # Devanagari text label
+    try:
+        sub_font = ImageFont.truetype(font_path, 20)
+        lbl_font = ImageFont.truetype(font_path, 34)
+    except Exception:
+        sub_font = ImageFont.load_default()
+        lbl_font = ImageFont.load_default()
+    draw.text((98, 16), "सध्याचा मुख्य विषय", font=sub_font, fill=(r_c, g_c, b_c, 235))
+    draw.text((98, 42), label, font=lbl_font, fill=(255, 255, 255, 255))
+    img.save(out_png, "PNG")
+    return out_png
+
+
 def build_topic_visual_png(topics: list[str], out_png: Path, font_path: str) -> Path:
     """Renders clean golden-bordered topic motion-style visual badge when deity photo is omitted in series videos."""
     w, h = 540, 540
@@ -1464,6 +1580,8 @@ def build_segment_video_remotion(
         # with dynamic duration awareness so text/cards stagger naturally across the segment
         ui_frames = min(240, max(48, int(round(duration * 24))))
         seg_topics = part.get("topics") or (["money", "career", "remedy"] if rashi_idx >= 1 else ["money", "remedy"])
+        is_festival_mode = effective_mode in ("festival", "festival_auto", "margashirsha_guruvar")
+        v94_timeline = extract_topic_timeline(part.get("narration", ""), duration, seg_topics) if (rashi_idx >= 1 and not is_festival_mode and not is_vertical) else []
         props = {
             "bgVideoUrl": "",
             "chakraUrl": "",
@@ -1484,9 +1602,9 @@ def build_segment_video_remotion(
             "showCta": show_cta_pill,
             "hideTopBar": bool(effective_mode in ("margashirsha_guruvar", "monthly", "monthly_rashi", "annual_2027", "mahavideo_2027")),
             "isDedicatedSingleRashi": bool(is_dedicated_single_rashi or effective_mode == "margashirsha_guruvar"),
+            "hideTopicBadges": bool(v94_timeline),
             "durationSec": round(duration, 2),
         }
-        is_festival_mode = effective_mode in ("festival", "festival_auto", "margashirsha_guruvar")
         if is_festival_mode:
             comp_id = "FestivalSpecial"
             props = {
@@ -1539,22 +1657,43 @@ def build_segment_video_remotion(
         has_ticker = bool(ticker_webm and ticker_webm.exists())
         if has_ticker:
             inputs.extend(["-stream_loop", "-1", "-c:v", "libvpx", "-i", str(ticker_webm)])
-            audio_map_idx = 5
+            next_idx = 5
         else:
-            audio_map_idx = 4
+            next_idx = 4
+        # V9.4 Narration-Synced TopicSpotlight overlays (placed right below lucky color/number bar at x=463, y=310)
+        v94_overlays: list[tuple[int, float, float]] = []
+        for s_i, (t_key, t_st, t_en) in enumerate(v94_timeline):
+            sp_png = out_mp4.with_name(f"{out_mp4.stem}_spot_{s_i}_{t_key}.png")
+            render_topic_spotlight_png(t_key, sp_png, font_path)
+            inputs.extend(["-loop", "1", "-i", str(sp_png)])
+            v94_overlays.append((next_idx, t_st, t_en))
+            next_idx += 1
+        audio_map_idx = next_idx
         right_layer_fc = (
             "[2:v]scale=-1:820[deity];[bg1][deity]overlay=W-w-40:H-h[bg2];"
             if has_deity
             else "[2:v]scale=500:500,format=rgba,fade=t=in:st=0.4:d=0.5:alpha=1[tpv];[bg1][tpv]overlay=W-w-150:160[bg2];"
         )
+        spot_fc_parts: list[str] = []
+        cur_label = "bg3"
         if has_ticker:
-            tail_fc = (
-                "[bg2][ui]overlay=0:0[bg3];"
-                "[4:v]format=yuva420p[tkr];"
-                "[bg3][tkr]overlay=0:H-h[vout]"
-            )
+            base_tail = "[bg2][ui]overlay=0:0[bg3];"
         else:
-            tail_fc = "[bg2][ui]overlay=0:0[vout]"
+            base_tail = "[bg2][ui]overlay=0:0[bg3];"
+        for ov_i, (in_idx, t_st, t_en) in enumerate(v94_overlays):
+            nxt_label = f"bg3s{ov_i}"
+            fi_st = f"{t_st:.2f}"
+            fo_st = f"{max(t_st + 0.3, t_en - 0.35):.2f}"
+            spot_fc_parts.append(
+                f"[{in_idx}:v]format=rgba,fade=t=in:st={fi_st}:d=0.35:alpha=1,"
+                f"fade=t=out:st={fo_st}:d=0.35:alpha=1[sp{ov_i}];"
+                f"[{cur_label}][sp{ov_i}]overlay=463:310:enable='between(t,{t_st:.2f},{t_en:.2f})'[{nxt_label}];"
+            )
+            cur_label = nxt_label
+        if has_ticker:
+            tail_fc = base_tail + "".join(spot_fc_parts) + f"[4:v]format=yuva420p[tkr];[{cur_label}][tkr]overlay=0:H-h[vout]"
+        else:
+            tail_fc = base_tail + "".join(spot_fc_parts) + f"[{cur_label}]null[vout]"
         fc = (
             "[1:v]scale=760:760,rotate=2*PI*t/22:c=none:ow=760:oh=760[chk];"
             "[0:v][chk]overlay=W-w+40:30[bg1];"
