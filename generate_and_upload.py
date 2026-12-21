@@ -430,7 +430,7 @@ def generate_content_with_gemini(
         prompt = f"""
 तुम्ही एक अनुभवी वैदिक ज्योतिषी आणि 'भाग्यचक्र' (Bhagya Chakra) YouTube चॅनेलचे स्क्रिप्ट लेखक आहात.
 दिनांक: {date_str} | वार: {weekday_mr} | आजचे विशेष दैवत: {god_name}
-एकूण स्क्रिप्टची लांबी अंदाजे {target_chars} अक्षरे असावी (१५ ते १८ मिनिटांचा सविस्तर, प्रभावी व्हिडिओ; किमान १५ मिनिटे पूर्ण झालीच पाहिजेत).
+एकूण स्क्रिप्टची लांबी अंदाजे {target_chars} अक्षरे असावी (१७.५ ते १९.५ मिनिटांचा सविस्तर, ओघवता व प्रभावी व्हिडिओ; किमान १७ मिनिटे पूर्ण झालीच पाहिजेत).
 
 खालील अधिकृत पंचांग माहितीचाच वापर करा (अंदाजे आकडे लिहू नका):
 {panchang_facts}
@@ -446,7 +446,7 @@ def generate_content_with_gemini(
 खालील १५ भागांच्या अचूक JSON फॉरमॅटमध्येच माहिती द्या:
 - Part 1 (id: "intro"): सुरुवात कधीही "नमस्कार" किंवा "स्वागत" ने करू नका! थेट **"श्री स्वामी समर्थ!"** या उद्घोषणेने सुरुवात करा आणि प्रेक्षकांना सांगा **"आत्ताच कमेंटमध्ये 'श्री स्वामी समर्थ' नक्की लिहा!"**. त्यानंतर लगेच १० ते १५ सेकंदांचा आजच्या वाराशी सुसंगत, दररोज वेगळ्या शैलीतला दमदार Hook द्या (फक्त शैलीचा संदर्भ: "{daily_hook_style}" — **हे वाक्य जसेच्या तसे कधीही कॉपी किंवा रिपीट करू नकोस!** आजच्या खऱ्या तिथी, नक्षत्र, योग व वारानुसार दररोज पूर्णपणे नवीन, नैसर्गिक शब्दांत Hook लिही) आणि सांगा की प्रत्येक राशीच्या अखेरीस अचूक उपाय दिला आहे. पहिल्या भागात "उद्याचे राशीभविष्य" असा उल्लेख करू नका — थेट पंचांगाकडे वळा (वेळ वाचवून AVD वाढवा).
 - Part 2 (id: "panchang"): नेहमीप्रमाणे आटोपशीर (४०-५० सेकंद) — वरील सत्यापित पंचांगानुसार आजचा अमांत महिना, पक्ष, **नेमकी तिथी (नावासह), नेमके नक्षत्र (नावासह), नेमका योग (नावासह)**, सूर्योदय-सूर्यास्त, अभिजीत मुहूर्त आणि **आजचा राहुकाळ** ("दिवस ऑफ राहुकाळ" असे अजिबात लिहू नका) स्पष्ट सांगा. "तिथी, नक्षत्र आणि योग प्रभावी आहेत" असे मोघम वाक्य टाळा, प्रत्यक्षात त्यांची नावे घ्या.
-- Part 3 ते 14 (id: "rashi_1" ते "rashi_12"): मेष ते मीन १२ राशी — व्हिडिओची संपूर्ण लांबी किमान १५ ते १७ मिनिटे पूर्ण होण्यासाठी प्रत्येक राशी सविस्तर (सुमारे ८० ते ९० सेकंद, म्हणजेच प्रत्येक राशीसाठी किमान १,००० ते १,१५० अक्षरे) लिहा:
+- Part 3 ते 14 (id: "rashi_1" ते "rashi_12"): मेष ते मीन १२ राशी — व्हिडिओची संपूर्ण लांबी १७.५ ते १९.५ मिनिटे पूर्ण होण्यासाठी प्रत्येक राशी सविस्तर (सुमारे ९० ते १०० सेकंद, म्हणजेच प्रत्येक राशीसाठी १,१५० ते १,३०० अक्षरे) लिहा. मराठी भाषा नैसर्गिक, बोलकी आणि धावती ठेवा (छोटी वाक्ये, शब्दांची पुनरावृत्ती टाळा आणि लिंग-वचन/क्रियापद अचूक वापरा):
   * प्रत्येक राशीच्या narration मध्ये आधी करिअर, नोकरी-व्यवसाय, आर्थिक स्थिती, आरोग्य व कौटुंबिक/प्रेमजीवन नैसर्गिक ओघवत्या भाषेत सांगा आणि **अगदी शेवटी (त्या राशीचे भविष्य संपतानाच, संपूर्ण व्हिडिओच्या शेवटी नाही!) त्या राशीसाठीचे खास वैयक्तिक मार्गदर्शन (Rashi-specific guidance) आणि १ अचूक विशेष उपाय द्या** — जेणेकरून प्रत्येक राशीचे प्रेक्षक शेवटपर्यंत व्हिडिओ पाहतील.
   * प्रत्येक राशीच्या "highlights" (कार्डवरील ३ मुद्दे) मध्ये नेमके ३ मुद्दे ठेवा: (१) करिअर/आर्थिक मुख्य मुद्दा, (२) आरोग्य/नातेसंबंध/शुभ रंग व अंक, आणि **(३) तिसरा मुद्दा अनिवार्यपणे त्या राशीसाठीचा विशेष उपाय दर्शवणारा असावा** (उदा. "विशेष उपाय: श्री हनुमानजींना लाल फूल अर्पण करा").
   * ६व्या राशीत (कन्या) शेवटी मध्यावर स्पष्टपणे सांगा: "मित्रांनो व्हिडिओला लाईक करा, {dedication_line}, तर कमेंटमध्ये लिहा {deity_chant} आणि नवीन असाल तर सबस्क्राईब जरूर करा".
@@ -558,6 +558,7 @@ JSON फॉरमॅटमध्ये title, festival_badge ("२०२७ व�
 - स्क्रिप्ट, टायटल किंवा कार्डवर तारीख (Date) अजिबात लिहू किंवा बोलू नका — फक्त '{weekday_mr}' असा वाराचाच उल्लेख करा!
 - सुरुवात "नमस्कार" ने न करता **"श्री स्वामी समर्थ! आज {weekday_mr} या तीन राशींचे नशीब चमकणार आहे!"** अशी दमदार करा.
 - ३ही भाग्यवान राशी वेगवेगळ्या भागांत (rashi_1, rashi_2, rashi_3) द्या आणि प्रत्येकीला तिचा अचूक `rashi_index` (मेष=1 .. मीन=12) द्या जेणेकरून प्रत्येक राशीचा वेगळा लोगो दिसेल!
+- प्रत्येक part मध्ये अचूक `topics` यादी अनिवार्यपणे द्या (उदा. hook साठी ["luck"], राशींसाठी त्या राशीच्या मुख्य संकेतानुसार money, career, business, travel, health, family, education, property, warning, remedy यांपैकी १-२, आणि cta साठी ["remedy"]).
 
 खालील ५ भागांच्या JSON फॉरमॅटमध्येच पूर्ण मराठीत स्क्रिप्ट द्या (heading/highlights मध्ये इमोजी वापरू नका):
 {{
@@ -657,7 +658,7 @@ JSON मध्ये title ("मार्गशीर्ष गुरुवा�
 
 नियम:
 - सुरुवातीला ३ सेकंदांचा हुक (उदा. "{date_str} आजच्या १२ राशींचे भविष्य एकाच मिनिटात पहा!").
-- मेष ते मीन प्रत्येक राशीसाठी नेमकी १ छोटी, प्रभावी मराठी ओळ (७ ते १० शब्दांत, इमोजी नको).
+- मेष ते मीन प्रत्येक राशीसाठी नेमकी १ अतिशय छोटी, धारदार मराठी ओळ (**कडकपणे ५ ते ७ शब्दांतच**, शब्दांची पुनरावृत्ती नको, इमोजी नको) जेणेकरून पूर्ण Short ५० ते ६० सेकंदांत संपेल.
 - शेवटी स्पष्ट CTA: "संपूर्ण सविस्तर राशीभविष्य पाहण्यासाठी खालील लिंकवर क्लिक करा, आणि व्हिडिओला लाईक, शेअर व सबस्क्राईब नक्की करा!"
 
 फक्त खालील JSON फॉरमॅटमध्ये द्या:
@@ -680,7 +681,7 @@ JSON मध्ये title ("मार्गशीर्ष गुरुवा�
 {strategy_context}
 
 महत्त्वाचे: स्क्रिप्ट, टायटल किंवा कार्डवर तारीख (Date) अजिबात लिहू किंवा बोलू नका — फक्त '{weekday_mr}' असा वाराचाच उल्लेख करा!
-विषय: पहिल्या ३ सेकंदांत सस्पेन्स हुक ("आज {weekday_mr} ला ही एक चूक अजिबात करू नका!"), त्यानंतर खास ज्योतिषीय उपाय व शुभ संकेत.
+विषय: पहिल्या ३ सेकंदांत सस्पेन्स हुक ("आज {weekday_mr} ला ही एक चूक अजिबात करू नका!"), त्यानंतर मोघम वाक्ये न वापरता **नेमकी १ टाळायची ठोस चूक + १ अचूक करण्यासारखा उपाय + त्यातून मिळणारा प्रत्यक्ष फायदा** स्पष्ट सांगा (एकूण ३० ते ४० सेकंद). प्रत्येक part मध्ये अचूक `topics` यादी द्या (hook: ["warning"], remedy: ["remedy"], cta: ["luck"]).
 खालील ३ भागांच्या JSON फॉरमॅटमध्येच पूर्ण मराठीत स्क्रिप्ट द्या (heading/highlights मध्ये इमोजी वापरू नका):
 
 JSON फॉरमॅट:
@@ -764,7 +765,7 @@ JSON फॉरमॅट:
         }
     for pi in range(5 if mode == "short_morning" else (3 if mode == "short_afternoon" else 15)):
         r_i = pi - 2 if (mode not in ("short_morning", "short_afternoon") and 3 <= pi <= 14) else (
-            [1, 5, 9][pi - 1] if (mode == "short_morning" and 1 <= pi <= 3) else 0
+            [(target_dt.weekday() + 1) % 12 or 12, (target_dt.weekday() + 5) % 12 or 12, (target_dt.weekday() + 9) % 12 or 12][pi - 1] if (mode == "short_morning" and 1 <= pi <= 3) else 0
         )
         h_lbl = RASHI_MR_NAMES[r_i - 1] if 1 <= r_i <= 12 else f"{date_str} ({weekday_mr}) विशेष"
         fallback_parts.append({
@@ -865,14 +866,14 @@ def _synthesize_gemini_interaction_audio(
     last_err = None
     for chunk in chunks:
         chunk_ok = False
-        styled_prompt = f"[{ASTRO_TTS_STYLE}]\n{chunk}"
         for tts_model in ("gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"):
             for attempt in range(3):
                 try:
                     resp = tts_client.models.generate_content(
                         model=tts_model,
-                        contents=styled_prompt,
+                        contents=chunk,
                         config=types.GenerateContentConfig(
+                            system_instruction=ASTRO_TTS_STYLE,
                             response_modalities=["AUDIO"],
                             speech_config=types.SpeechConfig(
                                 voice_config=types.VoiceConfig(
@@ -1423,12 +1424,18 @@ def render_topic_spotlight_png(topic_key: str, out_png: Path, font_path: str) ->
     b_c = int(accent_hex[5:7], 16)
     # Soft outer shadow + dark royal pill + crisp accent border
     draw.rounded_rectangle((4, 6, w - 4, h - 4), radius=24, fill=(bg_rgb[0], bg_rgb[1], bg_rgb[2], 232), outline=(r_c, g_c, b_c, 255), width=4)
-    # Left glowing icon medallion
+    # Left glowing icon medallion with real topic icon PNG (V9.5)
     cx, cy, rad = 52, h // 2, 28
     draw.ellipse((cx - rad, cy - rad, cx + rad, cy + rad), fill=(r_c, g_c, b_c, 45), outline=(r_c, g_c, b_c, 235), width=3)
-    # Crisp geometric emblem inside medallion
-    draw.ellipse((cx - 10, cy - 10, cx + 10, cy + 10), fill=(r_c, g_c, b_c, 255))
-    draw.ellipse((cx - 4, cy - 4, cx + 4, cy + 4), fill=(bg_rgb[0], bg_rgb[1], bg_rgb[2], 255))
+    icon_png = ASSETS_DIR / "topic_icons" / f"{topic_key}.png"
+    if icon_png.exists():
+        try:
+            ic = Image.open(icon_png).convert("RGBA").resize((40, 40), Image.Resampling.LANCZOS)
+            img.alpha_composite(ic, (cx - 20, cy - 20))
+        except Exception:
+            draw.ellipse((cx - 10, cy - 10, cx + 10, cy + 10), fill=(r_c, g_c, b_c, 255))
+    else:
+        draw.ellipse((cx - 10, cy - 10, cx + 10, cy + 10), fill=(r_c, g_c, b_c, 255))
     # Devanagari text label
     try:
         sub_font = ImageFont.truetype(font_path, 20)
@@ -1492,7 +1499,7 @@ def render_ticker_strip_remotion(
                 "npx", "remotion", "render",
                 "src/index.ts", "TickerStrip", str(out_webm.resolve()),
                 f"--props={props_file.resolve()}",
-                "--frames=0-359",
+                "--frames=0-719",
                 "--image-format=png", "--pixel-format=yuva420p", "--codec=vp8",
                 "--concurrency=2", "--log=error",
             ],
@@ -1541,15 +1548,15 @@ def build_segment_video_remotion(
             props = {
                 "bgVideoUrl": _to_http_url(base_url, smooth_bg),
                 "chakraUrl": _to_http_url(base_url, chakra_png),
-                "deityUrl": "",
+                "deityUrl": _to_http_url(base_url, deity_png) if (effective_mode == "short_afternoon" and not zodiac_png) else "",
                 "zodiacUrl": _to_http_url(base_url, zodiac_png),
-                "swamiUrl": _to_http_url(base_url, swami_img) if (rashi_idx == 0) else "",
+                "swamiUrl": _to_http_url(base_url, swami_img) if (effective_mode == "short_morning" and rashi_idx == 0) else "",
                 "relatedPhotoUrl": _to_http_url(base_url, related_photo),
                 "rashiLabel": rashi_label,
                 "heading": clean_marathi_text(part.get("heading", "")),
                 "highlights": [clean_marathi_text(h) for h in part.get("highlights", [])[:3]],
-                "narration": clean_marathi_text(part.get("narration", "")),
-                "topics": part.get("topics", ["money"]),
+                "narration": sanitize_marathi_narration(part.get("narration", "")),
+                "topics": part.get("topics") or (["warning"] if effective_mode == "short_afternoon" else ["luck"]),
                 "isHook": (rashi_idx == 0),
                 "showCta": True,
             }
@@ -1670,7 +1677,7 @@ def build_segment_video_remotion(
             next_idx += 1
         audio_map_idx = next_idx
         right_layer_fc = (
-            "[2:v]scale=-1:820[deity];[bg1][deity]overlay=W-w-40:H-h[bg2];"
+            "[2:v]scale=-1:820[deity];[bg1][deity]overlay=x=W-w-40:y='H-h+6*sin(2*PI*t/6)'[bg2];"
             if has_deity
             else "[2:v]scale=500:500,format=rgba,fade=t=in:st=0.4:d=0.5:alpha=1[tpv];[bg1][tpv]overlay=W-w-150:160[bg2];"
         )
@@ -1687,7 +1694,7 @@ def build_segment_video_remotion(
             spot_fc_parts.append(
                 f"[{in_idx}:v]format=rgba,fade=t=in:st={fi_st}:d=0.35:alpha=1,"
                 f"fade=t=out:st={fo_st}:d=0.35:alpha=1[sp{ov_i}];"
-                f"[{cur_label}][sp{ov_i}]overlay=463:310:enable='between(t,{t_st:.2f},{t_en:.2f})'[{nxt_label}];"
+                f"[{cur_label}][sp{ov_i}]overlay=463:380:enable='between(t,{t_st:.2f},{t_en:.2f})'[{nxt_label}];"
             )
             cur_label = nxt_label
         if has_ticker:
@@ -1858,7 +1865,7 @@ def build_segment_video(
             "[1:v]scale=760:760,rotate=2*PI*t/22:c=none:ow=760:oh=760[chk];"
             "[0:v][chk]overlay=W-w+40:30[bg1];"
             "[2:v]scale=-1:820[deity];"
-            "[bg1][deity]overlay=W-w-40:H-h[bg2];"
+            "[bg1][deity]overlay=x=W-w-40:y='H-h+6*sin(2*PI*t/6)'[bg2];"
         )
     else:
         fc = (
@@ -2607,23 +2614,7 @@ def main():
                 f"दररोज अचूक पंचांग व १२ राशींचे भविष्य पाहण्यासाठी भाग्यचक्र चॅनेल सबस्क्राईब करा • "
                 f"कमेंटमध्ये श्री स्वामी समर्थ नक्की लिहा 🙏"
             )
-        if effective_mode in ("festival", "festival_auto"):
-            cf_prompt = (
-                f"cinematic sacred Indian temple atmosphere for {get_festival_pixabay_query(special_title_hint)}, "
-                "warm glowing oil lamps diyas, royal saffron maroon and gold lighting, ultra detailed devotional background, no text, no watermark, 16:9"
-            )
-            cf_img = fetch_cloudflare_flux_image(cf_prompt, work_dir / "cf_festival_bg.png")
-            if cf_img and cf_img.exists():
-                related_photo_path = cf_img
-        elif effective_mode == "long" and target_date.weekday() == 1:
-            # V9.3 Tuesday-only Cloudflare FLUX trial for Daily Long (zero quota risk on other 6 days)
-            cf_prompt = (
-                "cinematic sacred Indian Hanuman temple courtyard at sunrise, warm saffron golden morning rays, "
-                "glowing brass oil lamps diyas, deep maroon and gold devotional aesthetic, ultra detailed, no text, no watermark, 16:9"
-            )
-            cf_img = fetch_cloudflare_flux_image(cf_prompt, work_dir / "cf_tuesday_daily_bg.png")
-            if cf_img and cf_img.exists():
-                related_photo_path = cf_img
+        # V9.5: Cloudflare FLUX temporarily paused (avoids wrong AI deities); using clean assets/backgrounds/ clips.
         ticker_webm = render_ticker_strip_remotion(ticker_txt, pick_swami_image(), work_dir / "ticker_strip.webm")
 
     # V9.3: 14-background shuffled rotation per segment (no consecutive repeat) with per-clip cache
@@ -2647,8 +2638,6 @@ def main():
         if effective_mode == "long" and idx == 0:
             part["heading"] = f"{date_str} ({weekday_mr}) विशेष राशीभविष्य"
         clean_narration = sanitize_marathi_narration(part["narration"])
-        if is_vertical and len(clean_narration) > 155:
-            clean_narration = clean_narration[:155].rsplit(" ", 1)[0] + "."
         seg_rate = "+15%" if is_vertical else "+9%"
         duration, fell_back = generate_segment_audio(
             clean_narration, gemini_voice, edge_voice, mp3_path, rate=seg_rate, force_edge=use_edge_uniform

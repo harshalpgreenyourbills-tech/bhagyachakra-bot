@@ -683,8 +683,8 @@ export const RashiSegmentComp: React.FC<SegmentProps> = (props) => {
           {props.heading}
         </div>
         {(props.highlights || []).slice(0, 3).map((hl, idx) => {
-          const delay = 20 + idx * 24;
-          const op = interpolate(frame, [delay, delay + 14], [0, 1], {
+          const delay = idx === 2 ? 120 : 20 + idx * 42;
+          const op = interpolate(frame, [delay, delay + 18], [0, 1], {
             extrapolateLeft: "clamp",
             extrapolateRight: "clamp",
           });
@@ -949,6 +949,27 @@ export const ShortEnergeticComp: React.FC<ShortProps> = (props) => {
           >
             {props.rashiLabel}
           </div>
+        </div>
+      ) : props.deityUrl ? (
+        <div
+          style={{
+            position: "absolute",
+            top: 200,
+            left: "50%",
+            transform: `translateX(-50%) scale(${popScale})`,
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
+          }}
+        >
+          <Img
+            src={props.deityUrl}
+            style={{
+              height: 500,
+              objectFit: "contain",
+              filter: "drop-shadow(0 0 28px rgba(255, 200, 60, 0.55))",
+            }}
+          />
         </div>
       ) : null}
 
@@ -1380,33 +1401,11 @@ export const FestivalSpecialComp: React.FC<FestivalProps> = (props) => {
   // - NO rectangular photo box stacked over the right-side deity's crown/head!
   // - Intro & Muhurat slides: tasteful center-left rounded golden card (well clear of right deity)
   // - Content slides: animated TopicBadgesRow (money, career, travel, family, health, remedy) — NO zodiac logos!
-  const showCenterPhotoCard = Boolean(props.relatedPhotoUrl && (props.isIntro || props.isMuhurat));
+  const showCenterPhotoCard = Boolean(props.relatedPhotoUrl && props.isMuhurat && !props.isIntro);
 
   return (
     <AbsoluteFill style={{ backgroundColor: "transparent" }}>
-      {/* OPTION 1: Soft full-bleed blurred festival background photo */}
-      {props.relatedPhotoUrl ? (
-        <div
-          style={{
-            position: "absolute",
-            inset: 0,
-            overflow: "hidden",
-            pointerEvents: "none",
-          }}
-        >
-          <Img
-            src={props.relatedPhotoUrl}
-            style={{
-              width: "100%",
-              height: "100%",
-              objectFit: "cover",
-              opacity: 0.34,
-              filter: "blur(5px) saturate(1.15)",
-              transform: `scale(${photoZoom})`,
-            }}
-          />
-        </div>
-      ) : null}
+      {/* V9.5: Removed blurred full-bleed overlay so FFmpeg right-side deity cutout stays razor sharp */}
 
       {/* Warm royal maroon-saffron ambient festival frame overlay */}
       <div
@@ -1552,23 +1551,42 @@ export const FestivalSpecialComp: React.FC<FestivalProps> = (props) => {
             </div>
           </div>
 
-          {showCenterPhotoCard ? (
+          <div
+            style={{
+              width: 600,
+              padding: "30px 34px",
+              borderRadius: 28,
+              background: "linear-gradient(135deg, rgba(84, 14, 10, 0.88), rgba(28, 12, 18, 0.90))",
+              border: "4px solid #FFD54F",
+              boxShadow: "0 14px 40px rgba(0,0,0,0.68)",
+              display: "flex",
+              flexDirection: "column",
+              gap: 14,
+            }}
+          >
             <div
               style={{
-                width: 620,
-                height: 340,
-                borderRadius: 28,
-                overflow: "hidden",
-                border: "4px solid #FFD54F",
-                boxShadow: "0 14px 40px rgba(0,0,0,0.7)",
+                color: "#FFE082",
+                fontSize: 48,
+                fontWeight: 900,
+                lineHeight: 1.25,
+                fontFamily: "'Noto Sans Devanagari', sans-serif",
               }}
             >
-              <Img
-                src={props.relatedPhotoUrl}
-                style={{ width: "100%", height: "100%", objectFit: "cover", transform: `scale(${photoZoom})` }}
-              />
+              {props.festivalName}
             </div>
-          ) : null}
+            <div
+              style={{
+                color: "#FFF8E1",
+                fontSize: 28,
+                fontWeight: 700,
+                lineHeight: 1.4,
+                fontFamily: "'Noto Sans Devanagari', sans-serif",
+              }}
+            >
+              अचूक शुभ मुहूर्त • पूजा विधी • सण-विशेष महाउपाय
+            </div>
+          </div>
         </div>
       ) : showCenterPhotoCard ? (
         <div

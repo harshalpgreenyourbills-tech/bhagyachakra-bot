@@ -59,7 +59,7 @@ jobs:
           PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-        run: python -u generate_and_upload.py --mode long --target-chars 14500 --publish-hour-ist 18 --publish-minute-ist 30
+        run: python -u generate_and_upload.py --mode long --target-chars 17000 --publish-hour-ist 19 --publish-minute-ist 30
 
       - name: Notify Telegram on failure or cancellation
         if: failure() || cancelled()

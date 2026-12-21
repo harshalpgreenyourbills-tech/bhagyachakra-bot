@@ -70,7 +70,7 @@ export const RemotionRoot: React.FC = () => {
       <Composition
         id="TickerStrip"
         component={TickerStripComp}
-        durationInFrames={360}
+        durationInFrames={720}
         fps={24}
         width={1920}
         height={84}
