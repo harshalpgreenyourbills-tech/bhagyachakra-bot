@@ -2853,7 +2853,7 @@ def main():
             next_m_dt = target_date.date().replace(day=28) + datetime.timedelta(days=5)
             thumb_heading = f"{effective_rashi_name} राशी {MARATHI_MONTHS[next_m_dt.month]} {next_m_dt.year}"
         elif effective_mode == "annual_2027":
-            thumb_heading = f"{effective_rashi_name} राशी २०२७ वार्षिक" if effective_rashi_name else "२०२७ वार्षिक राशीभविष्य"
+            thumb_heading = f"{effective_rashi_name} राशी" if effective_rashi_name else ""
         elif effective_mode == "margashirsha_guruvar":
             thumb_heading = "मार्गशीर्ष गुरुवार व्रत"
         render_marathi_thumbnail(

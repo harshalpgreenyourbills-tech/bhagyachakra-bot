@@ -1,4 +1,4 @@
-name: Replace Old Long Thumbnails (V10 Unified)
+name: Replace Old Long Thumbnails (V10.2 Unified)
 
 on:
   workflow_dispatch:
@@ -8,10 +8,20 @@ on:
         required: true
         default: true
         type: boolean
-      max_videos:
-        description: "Max old Long videos to update"
+      since_date:
+        description: "Update videos published on/after YYYY-MM-DD"
         required: true
-        default: "20"
+        default: "2026-11-25"
+        type: string
+      skip_daily:
+        description: "Skip Daily Long videos (only Weekly/Monthly/Annual/Festival)"
+        required: true
+        default: false
+        type: boolean
+      max_videos:
+        description: "Max Long videos (0 = ALL since since_date)"
+        required: true
+        default: "0"
         type: string
 
 jobs:
@@ -28,14 +38,17 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends fonts-noto-core
       - run: pip install -r requirements.txt
-      - name: Run Retroactive Thumbnail Replacer
+      - name: Run Retroactive Thumbnail Replacer (V10.2)
         env:
           YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
           YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
           YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
         run: |
+          FLAGS="--since-date ${{ github.event.inputs.since_date }} --max-videos ${{ github.event.inputs.max_videos }}"
           if [ "${{ github.event.inputs.dry_run }}" = "true" ]; then
-            python -u replace_old_thumbnails.py --dry-run --max-videos "${{ github.event.inputs.max_videos }}"
-          else
-            python -u replace_old_thumbnails.py --max-videos "${{ github.event.inputs.max_videos }}"
+            FLAGS="$FLAGS --dry-run"
           fi
+          if [ "${{ github.event.inputs.skip_daily }}" = "true" ]; then
+            FLAGS="$FLAGS --skip-daily"
+          fi
+          python -u replace_old_thumbnails.py $FLAGS
