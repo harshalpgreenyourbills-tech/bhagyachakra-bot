@@ -25,7 +25,7 @@ from googleapiclient.discovery import build
 from googleapiclient.http import MediaFileUpload
 from google.oauth2.credentials import Credentials
 from mutagen.mp3 import MP3
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(line_buffering=True)
@@ -186,6 +186,34 @@ RASHI_SHORT_NAMES = [
     "सिंह", "कन्या", "तूळ", "वृश्चिक",
     "धनु", "मकर", "कुंभ", "मीन",
 ]
+
+
+
+
+def parse_rashi_index(raw_val) -> int:
+    """Safely converts int/numeric-string/Marathi rashi name to 0..12 index (never crashes)."""
+    if isinstance(raw_val, bool) or raw_val is None:
+        return 0
+    if isinstance(raw_val, int):
+        return raw_val if 0 <= raw_val <= 12 else 0
+    s = str(raw_val).strip()
+    if not s:
+        return 0
+    # Convert Devanagari digits to ASCII digits
+    dev_map = str.maketrans("०१२३४५६७८९", "0123456789")
+    s_ascii = s.translate(dev_map)
+    try:
+        v = int(s_ascii)
+        return v if 0 <= v <= 12 else 0
+    except ValueError:
+        pass
+    for idx_0, name in enumerate(RASHI_SHORT_NAMES):
+        if name in s:
+            return idx_0 + 1
+    for idx_0, name in enumerate(RASHI_MR_NAMES):
+        if name in s:
+            return idx_0 + 1
+    return 0
 
 
 def resolve_auto_series_queue(ref_dt: datetime.date) -> tuple[str, str, int] | None:
@@ -545,7 +573,16 @@ JSON फॉरमॅट:
 तुम्ही 'भाग्यचक्र' YouTube चॅनेलसाठी 'वार्षिक राशीभविष्य २०२७' सिरीजमधील सविस्तर व्हिडिओ ({r_label}) लिहीत आहात.
 एकूण लांबी अंदाजे {target_chars} अक्षरे (१० ते १२+ मिनिटे). शुद्ध नैसर्गिक मराठीत, आकडे शब्दांत आणि heading/highlights मध्ये इमोजी न वापरता लिहा.
 जर "{rashi_focus}" ही एखादी एक राशी असेल तर त्या एका राशीचे २०२७ चे १२ महिन्यांचे / तिमाहीचे सविस्तर भविष्य (करिअर, धन, आरोग्य, विवाह, शनी-गुरू गोचर आणि शेवटी महाउपाय) ८–१० भागांत विभागून द्या; आणि जर "सर्व १२ राशी" असेल तर १५ भागांत (intro, 2027 ग्रहस्थिती, मेष ते मीन १२ राशी आणि शेवटी विशेष उपाय, extro) द्या.
-JSON फॉरमॅटमध्ये title, festival_badge ("२०२७ वार्षिक"), description, tags, parts (प्रत्येक part मध्ये id, rashi_index, heading, highlights [३ मुद्दे], narration) द्या.
+खालील अचूक JSON फॉरमॅटमध्येच उत्तर द्या (`rashi_index` हा नेहमीच पूर्णांक 0 ते 12 असावा — उदा. intro साठी 0, मेष=1, वृषभ=2, मिथुन=3, कर्क=4, सिंह=5, कन्या=6, तूळ=7, वृश्चिक=8, धनु=9, मकर=10, कुंभ=11, मीन=12; कधीही मराठी नाव वापरू नका):
+{{
+  "title": "वार्षिक राशीभविष्य २०२७ {r_label} | शनी-गुरू गोचर व महाउपाय | Bhagya Chakra",
+  "festival_badge": "२०२७ वार्षिक",
+  "description": "{r_label} २०२७ चे संपूर्ण वार्षिक भविष्य आणि अचूक उपाय.",
+  "tags": ["वार्षिक राशीभविष्य २०२७", "{r_label}", "Bhagya Chakra"],
+  "parts": [
+    {{"id": "intro", "rashi_index": 0, "topics": ["luck", "spiritual"], "heading": "{r_label} २०२७ विशेष आढावा", "highlights": ["शनी-गुरू गोचर प्रभाव", "करिअर व धन योग", "विशेष महाउपाय"], "narration": "..."}}
+  ]
+}}
 """
     elif mode == "short_morning":
         prompt = f"""
@@ -873,7 +910,6 @@ def _synthesize_gemini_interaction_audio(
                         model=tts_model,
                         contents=chunk,
                         config=types.GenerateContentConfig(
-                            system_instruction=ASTRO_TTS_STYLE,
                             response_modalities=["AUDIO"],
                             speech_config=types.SpeechConfig(
                                 voice_config=types.VoiceConfig(
@@ -1027,6 +1063,52 @@ def render_staggered_card_layers(
     return layers, (ox, oy)
 
 
+def _make_radiant_glow(size, center, max_r, colors):
+    """Creates a smooth, bright warm golden/saffron radial glow with zero chakra lines."""
+    layer = Image.new("RGBA", size, (0, 0, 0, 0))
+    draw = ImageDraw.Draw(layer)
+    cx, cy = center
+    steps = 44
+    for i in range(steps, 0, -1):
+        t = i / steps
+        r = int(max_r * t)
+        alpha = int(((1 - t) ** 1.7) * 235)
+        if t < 0.35:
+            rgb = colors[0]
+        elif t < 0.7:
+            rgb = colors[1]
+        else:
+            rgb = colors[2]
+        draw.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(rgb[0], rgb[1], rgb[2], alpha))
+    return layer.filter(ImageFilter.GaussianBlur(radius=28))
+
+
+def _draw_glow_text(base_img, pos, text, font, fill, stroke_fill, stroke_width, glow_color=(60, 220, 60), glow_radius=12, anchor="mm"):
+    glow = Image.new("RGBA", base_img.size, (0, 0, 0, 0))
+    gdraw = ImageDraw.Draw(glow)
+    gdraw.text(
+        pos, text, font=font,
+        fill=(glow_color[0], glow_color[1], glow_color[2], 220),
+        stroke_width=stroke_width + 6,
+        stroke_fill=(glow_color[0], glow_color[1], glow_color[2], 180),
+        anchor=anchor,
+    )
+    glow = glow.filter(ImageFilter.GaussianBlur(radius=glow_radius))
+    base_img.alpha_composite(glow)
+    draw = ImageDraw.Draw(base_img)
+    draw.text(pos, text, font=font, fill=fill, stroke_width=stroke_width, stroke_fill=stroke_fill, anchor=anchor)
+
+
+def _fit_thumb_font(draw, text: str, font_path: str, max_w: int, start_size: int, min_size: int = 36):
+    sz = start_size
+    while sz >= min_size:
+        f = ImageFont.truetype(font_path, sz) if font_path else ImageFont.load_default()
+        if not font_path or draw.textlength(text, font=f) <= max_w:
+            return f
+        sz -= 4
+    return ImageFont.truetype(font_path, min_size) if font_path else ImageFont.load_default()
+
+
 def render_marathi_thumbnail(
     date_str: str,
     weekday_idx: int,
@@ -1038,132 +1120,155 @@ def render_marathi_thumbnail(
     festival_badge: str = "",
     mode: str = "long",
     special_heading: str = "",
+    hook_line: str = "",
 ) -> None:
+    """
+    V10 Unified Brand Thumbnail (Daily Long pattern across ALL Longs):
+    - Pure black background
+    - NO chakra behind Swami — bright radiant golden-saffron glow
+    - Swami Samarth enlarged ~145% (600px) with soft bottom fade (never hides text)
+    - Large '॥ श्री स्वामी समर्थ ॥' text with NO background pill/strip
+    - Weekly supports a concise hook line below 'साप्ताहिक'
+    """
+    from PIL import ImageFilter  # local safe import
+
     width, height = 1280, 720
-    if mode == "weekly":
-        tpl_file = ASSETS_DIR / "thumbnail_templates" / "WEEKLY_SPECIAL.jpg"
-        if tpl_file.exists():
-            img = Image.open(tpl_file).convert("RGBA").resize((width, height), Image.Resampling.LANCZOS)
-            draw = ImageDraw.Draw(img)
-            f_big = ImageFont.truetype(font_path, 96) if font_path else ImageFont.load_default()
-            f_sub = ImageFont.truetype(font_path, 62) if font_path else ImageFont.load_default()
-            draw.text((640, 120), "साप्ताहिक", fill=(255, 225, 90, 255), stroke_width=6, stroke_fill=(15, 10, 25, 255), font=f_big)
-            draw.text((640, 235), "राशीभविष्य", fill=(255, 255, 255, 255), stroke_width=6, stroke_fill=(15, 10, 25, 255), font=f_big)
-            parts = date_str.split()
-            short_date = f"{parts[0]} {parts[1]}" if len(parts) >= 2 else date_str
-            draw.rounded_rectangle([640, 385, 1210, 480], radius=18, fill=(220, 20, 20, 240))
-            draw.text((670, 398), f"{short_date} पासून ७ दिवस", fill=(255, 255, 255, 255), font=f_sub)
-            draw.text((640, 525), "१२ राशी व महाउपाय", fill=(120, 245, 160, 255), stroke_width=4, stroke_fill=(10, 15, 20, 255), font=f_sub)
-            img.convert("RGB").save(str(out_png), "PNG", quality=95)
-            return
-    elif mode in ("festival", "festival_auto", "annual_2027", "monthly", "monthly_rashi", "margashirsha_guruvar", "mahavideo_2027"):
-        tpl_file = ASSETS_DIR / "thumbnail_templates" / "FESTIVAL_SPECIAL.jpg"
-        if tpl_file.exists():
-            img = Image.open(tpl_file).convert("RGBA").resize((width, height), Image.Resampling.LANCZOS)
-            draw = ImageDraw.Draw(img)
-            f_big = ImageFont.truetype(font_path, 82) if font_path else ImageFont.load_default()
-            f_sub = ImageFont.truetype(font_path, 54) if font_path else ImageFont.load_default()
-            swami_glow_path = ASSETS_DIR / "deities" / "swami_thumb_glow.png"
-            if swami_glow_path.exists():
-                sw_im = Image.open(swami_glow_path).convert("RGBA")
-                sw_im.thumbnail((430, 430), Image.Resampling.LANCZOS)
-                scx = 275
-                sdy = 68
-                img.alpha_composite(sw_im, (scx - sw_im.width // 2, sdy))
-                draw = ImageDraw.Draw(img)
-                f_sw = ImageFont.truetype(font_path, 42) if font_path else ImageFont.load_default()
-                sw_lbl = "॥ श्री स्वामी समर्थ ॥"
-                stw = draw.textlength(sw_lbl, font=f_sw)
-                py0 = sdy + sw_im.height - 24
-                draw.rounded_rectangle([scx - stw / 2 - 20, py0, scx + stw / 2 + 20, py0 + 64], radius=20, fill=(135, 25, 10, 238), outline=(255, 215, 80, 255), width=4)
-                draw.text((scx - stw / 2, py0 + 4), sw_lbl, fill=(255, 232, 120, 255), stroke_width=3, stroke_fill=(20, 5, 0, 255), font=f_sw)
-            title_txt = clean_marathi_text(special_heading or festival_badge or "विशेष राशीभविष्य")
-            y_cur = 145
-            for line in wrap_text(draw, title_txt, f_big, 620)[:3]:
-                draw.text((610, y_cur), line, fill=(255, 225, 95, 255), stroke_width=6, stroke_fill=(25, 5, 10, 255), font=f_big)
-                y_cur += 98
-            draw.rounded_rectangle([610, 495, 1210, 580], radius=18, fill=(255, 210, 40, 245))
-            draw.text((640, 509), "मुहूर्त | १२ राशी | उपाय", fill=(30, 10, 10, 255), font=f_sub)
-            img.convert("RGB").save(str(out_png), "PNG", quality=95)
-            return
-
-    tpl_file = ASSETS_DIR / "thumbnail_templates" / WEEKDAY_TEMPLATE_FILES.get(weekday_idx, "MONDAY.jpeg")
-
-    if tpl_file.exists():
-        img = Image.open(tpl_file).convert("RGBA").resize((width, height), Image.Resampling.LANCZOS)
-        if chakra_png.exists():
-            chk = Image.open(chakra_png).convert("RGBA").resize((460, 460), Image.Resampling.LANCZOS)
-            img.alpha_composite(chk, (35, 15))
-        draw = ImageDraw.Draw(img)
-        swami_glow_path = ASSETS_DIR / "deities" / "swami_thumb_glow.png"
-        thumb_deity_src = swami_glow_path if swami_glow_path.exists() else deity_png
-        if thumb_deity_src.exists():
-            deity = Image.open(thumb_deity_src).convert("RGBA")
-            deity.thumbnail((420, 420), Image.Resampling.LANCZOS)
-            cx = 265
-            dx = cx - deity.width // 2
-            dy = 42
-            img.alpha_composite(deity, (dx, dy))
-            draw = ImageDraw.Draw(img)
-            f_sw = ImageFont.truetype(font_path, 44) if font_path else ImageFont.load_default()
-            sw_lbl = "॥ श्री स्वामी समर्थ ॥"
-            stw = draw.textlength(sw_lbl, font=f_sw)
-            px0 = cx - stw / 2 - 22
-            px1 = cx + stw / 2 + 22
-            py0 = dy + deity.height - 32
-            py1 = py0 + 68
-            draw.rounded_rectangle([px0, py0, px1, py1], radius=22, fill=(135, 25, 10, 235), outline=(255, 215, 80, 255), width=4)
-            draw.text((cx - stw / 2, py0 + 4), sw_lbl, fill=(255, 232, 120, 255), stroke_width=3, stroke_fill=(20, 5, 0, 255), font=f_sw)
-        parts = date_str.split()
-        short_date = f"{parts[0]} {parts[1]}" if len(parts) >= 2 else date_str
-        f_date = ImageFont.truetype(font_path, 118) if font_path else ImageFont.load_default()
-        tw = draw.textlength(short_date, font=f_date)
-        rcx = 910
-        draw.text(
-            (rcx - tw / 2, 55),
-            short_date,
-            fill=(230, 15, 15, 255),
-            stroke_width=8,
-            stroke_fill=(255, 255, 255, 255),
-            font=f_date,
-        )
-        clean_fest = clean_marathi_text(festival_badge)
-        if clean_fest:
-            f_fest = ImageFont.truetype(font_path, 32) if font_path else ImageFont.load_default()
-            draw.rounded_rectangle([940, 195, 1245, 245], radius=12, fill=(255, 210, 40, 245))
-            draw.text((955, 204), clean_fest[:18], fill=(20, 10, 10, 255), font=f_fest)
-        img.convert("RGB").save(str(out_png), "PNG", quality=95)
-        return
-
     img = Image.new("RGBA", (width, height), (0, 0, 0, 255))
-    if chakra_png.exists():
-        chk = Image.open(chakra_png).convert("RGBA").resize((430, 430), Image.Resampling.LANCZOS)
-        img.alpha_composite(chk, (45, 22))
-    swami_glow_path = ASSETS_DIR / "deities" / "swami_thumb_glow.png"
-    thumb_deity_src = swami_glow_path if swami_glow_path.exists() else deity_png
-    draw = ImageDraw.Draw(img)
-    if thumb_deity_src.exists():
-        deity = Image.open(thumb_deity_src).convert("RGBA")
-        deity.thumbnail((420, 420), Image.Resampling.LANCZOS)
-        cx = 265
-        dx = cx - deity.width // 2
-        dy = 42
-        img.alpha_composite(deity, (dx, dy))
-        draw = ImageDraw.Draw(img)
-        f_sw = ImageFont.truetype(font_path, 44) if font_path else ImageFont.load_default()
-        sw_lbl = "॥ श्री स्वामी समर्थ ॥"
-        stw = draw.textlength(sw_lbl, font=f_sw)
-        py0 = dy + deity.height - 32
-        draw.rounded_rectangle([cx - stw / 2 - 22, py0, cx + stw / 2 + 22, py0 + 68], radius=22, fill=(135, 25, 10, 235), outline=(255, 215, 80, 255), width=4)
-        draw.text((cx - stw / 2, py0 + 4), sw_lbl, fill=(255, 232, 120, 255), stroke_width=3, stroke_fill=(20, 5, 0, 255), font=f_sw)
+
+    # 1. Radiant warm golden-saffron glow (NO chakra)
+    outer_glow = _make_radiant_glow(
+        (width, height),
+        center=(295, 290),
+        max_r=360,
+        colors=[(255, 248, 195), (255, 195, 45), (235, 105, 10)],
+    )
+    img.alpha_composite(outer_glow)
+    core_glow = _make_radiant_glow(
+        (width, height),
+        center=(290, 250),
+        max_r=190,
+        colors=[(255, 255, 230), (255, 225, 110), (255, 155, 20)],
+    )
+    img.alpha_composite(core_glow)
+
+    # 2. Clean Swami Samarth portrait (~145% -> 600px, NO baked chakra)
+    swami_clean = ASSETS_DIR / "deities" / "thursday_swami.png"
+    swami_src = swami_clean if swami_clean.exists() else (
+        deity_png if deity_png and deity_png.exists() else ASSETS_DIR / "deities" / "swami_thumb_glow.png"
+    )
+    if swami_src.exists():
+        swami = Image.open(swami_src).convert("RGBA")
+        swami.thumbnail((600, 600), Image.Resampling.LANCZOS)
+        alpha = swami.split()[3]
+        ah = swami.height
+        fade_start = int(ah * 0.78)
+        for y in range(fade_start, ah):
+            factor = max(0.0, 1.0 - (y - fade_start) / max(1, ah - fade_start))
+            for x in range(swami.width):
+                a = alpha.getpixel((x, y))
+                if a > 0:
+                    alpha.putpixel((x, y), int(a * factor))
+        swami.putalpha(alpha)
+        img.alpha_composite(swami, (295 - swami.width // 2, 8))
+
+    # 3. Determine unified text slots per mode
     parts = date_str.split()
     short_date = f"{parts[0]} {parts[1]}" if len(parts) >= 2 else date_str
-    f_date = ImageFont.truetype(font_path, 112) if font_path else ImageFont.load_default()
-    f_day = ImageFont.truetype(font_path, 108) if font_path else ImageFont.load_default()
-    f_ban = ImageFont.truetype(font_path, 128) if font_path else ImageFont.load_default()
-    draw.text((620, 45), short_date, fill=(230, 15, 15, 255), stroke_width=7, stroke_fill=(255, 255, 255, 255), font=f_date)
-    draw.text((680, 280), weekday_mr, fill=(0, 225, 35, 255), stroke_width=6, stroke_fill=(255, 255, 255, 255), font=f_day)
-    draw.text((130, 530), "आजचे राशी-भविष्य", fill=(220, 10, 10, 255), stroke_width=8, stroke_fill=(255, 255, 255, 255), font=f_ban)
+    clean_fest = clean_marathi_text(festival_badge or special_heading)
+    sub_hook = clean_marathi_text(hook_line)
+
+    if mode == "weekly":
+        top_red = short_date
+        mid_green = "साप्ताहिक"
+        bottom_banner = "साप्ताहिक राशी-भविष्य"
+        if not sub_hook:
+            sub_hook = "७ दिवस १२ राशींचा वेग"
+    elif mode in ("monthly", "monthly_rashi"):
+        top_red = short_date if len(parts) < 3 else f"{parts[1]} {parts[2]}"
+        mid_green = clean_fest[:16] if clean_fest else "मासिक विशेष"
+        bottom_banner = "मासिक राशी-भविष्य"
+    elif mode in ("annual_2027", "mahavideo_2027"):
+        top_red = "वर्ष २०२७"
+        mid_green = clean_fest[:16] if clean_fest else "संपूर्ण वर्ष"
+        bottom_banner = "वार्षिक राशी-भविष्य"
+    elif mode in ("festival", "festival_auto", "margashirsha_guruvar"):
+        top_red = short_date
+        mid_green = clean_fest[:16] if clean_fest else "विशेष पर्व"
+        bottom_banner = "विशेष राशी-भविष्य"
+    else:
+        # Daily Long
+        top_red = short_date
+        mid_green = weekday_mr
+        bottom_banner = "आजचे राशी-भविष्य"
+        if clean_fest and not sub_hook:
+            sub_hook = clean_fest[:20]
+
+    draw = ImageDraw.Draw(img)
+    rcx = 925
+
+    # Right top red text with thick white stroke
+    f_top = _fit_thumb_font(draw, top_red, font_path, max_w=640, start_size=122)
+    _draw_glow_text(
+        img, (rcx, 122), top_red, f_top,
+        fill=(235, 15, 15, 255),
+        stroke_fill=(255, 255, 255, 255),
+        stroke_width=9,
+        glow_color=(255, 60, 40),
+        glow_radius=10,
+        anchor="mm",
+    )
+
+    # Right middle neon-green outlined black text (matches SUNDAY.jpeg)
+    mid_y = 320 if sub_hook else 345
+    f_mid = _fit_thumb_font(draw, mid_green, font_path, max_w=650, start_size=148)
+    _draw_glow_text(
+        img, (rcx, mid_y), mid_green, f_mid,
+        fill=(0, 0, 0, 255),
+        stroke_fill=(0, 245, 35, 255),
+        stroke_width=10,
+        glow_color=(0, 210, 30),
+        glow_radius=14,
+        anchor="mm",
+    )
+
+    # Optional smaller hook line right below middle text (great for Weekly!)
+    if sub_hook:
+        f_hook = _fit_thumb_font(draw, sub_hook, font_path, max_w=620, start_size=52)
+        _draw_glow_text(
+            img, (rcx, 438), sub_hook, f_hook,
+            fill=(255, 232, 95, 255),
+            stroke_fill=(20, 10, 0, 255),
+            stroke_width=6,
+            glow_color=(255, 180, 30),
+            glow_radius=8,
+            anchor="mm",
+        )
+
+    # Large "॥ श्री स्वामी समर्थ ॥" text with NO background pill/strip
+    sw_lbl = "॥ श्री स्वामी समर्थ ॥"
+    f_sw = _fit_thumb_font(draw, sw_lbl, font_path, max_w=560, start_size=58)
+    _draw_glow_text(
+        img, (295, 488), sw_lbl, f_sw,
+        fill=(255, 230, 85, 255),
+        stroke_fill=(40, 10, 0, 255),
+        stroke_width=6,
+        glow_color=(255, 165, 20),
+        glow_radius=12,
+        anchor="mm",
+    )
+
+    # Bottom full-width banner sitting cleanly on top of faded Swami bottom edge
+    f_ban = _fit_thumb_font(draw, bottom_banner, font_path, max_w=1180, start_size=142)
+    _draw_glow_text(
+        img, (width // 2, 615), bottom_banner, f_ban,
+        fill=(205, 12, 12, 255),
+        stroke_fill=(255, 255, 255, 255),
+        stroke_width=9,
+        glow_color=(85, 180, 75),
+        glow_radius=18,
+        anchor="mm",
+    )
+
     img.convert("RGB").save(str(out_png), "PNG", quality=95)
 
 
@@ -1609,7 +1714,8 @@ def build_segment_video_remotion(
             "showCta": show_cta_pill,
             "hideTopBar": bool(effective_mode in ("margashirsha_guruvar", "monthly", "monthly_rashi", "annual_2027", "mahavideo_2027")),
             "isDedicatedSingleRashi": bool(is_dedicated_single_rashi or effective_mode == "margashirsha_guruvar"),
-            "hideTopicBadges": bool(v94_timeline),
+            "hideTopicBadges": False,
+            "topicIconBaseUrl": f"{base_url}/assets/topic_icons",
             "durationSec": round(duration, 2),
         }
         if is_festival_mode:
@@ -2667,16 +2773,16 @@ def main():
         )
         seg_deity_png = None if series_no_deity else deity_png
 
-        rashi_idx = int(part.get("rashi_index", 0))
+        rashi_idx = parse_rashi_index(part.get("rashi_index", 0))
         if is_dedicated_single_rashi:
-            # Dedicated single-Rashi video: skip redundant top Rashi name badge; show zodiac icon only on intro/outro
             if rashi_idx == 0 and effective_rashi_name in RASHI_SHORT_NAMES:
                 fixed_ri = RASHI_SHORT_NAMES.index(effective_rashi_name) + 1
                 icon_cand = ASSETS_DIR / "zodiac_icons" / ZODIAC_ICON_FILES[fixed_ri - 1]
                 zodiac_png = icon_cand if icon_cand.exists() else (ASSETS_DIR / "zodiac" / ZODIAC_FILES[fixed_ri - 1])
+                rashi_label = RASHI_MR_NAMES[fixed_ri - 1]
             else:
                 zodiac_png = None
-            rashi_label = ""
+                rashi_label = ""
         elif 1 <= rashi_idx <= 12:
             icon_cand = ASSETS_DIR / "zodiac_icons" / ZODIAC_ICON_FILES[rashi_idx - 1]
             zodiac_png = icon_cand if icon_cand.exists() else (ASSETS_DIR / "zodiac" / ZODIAC_FILES[rashi_idx - 1])

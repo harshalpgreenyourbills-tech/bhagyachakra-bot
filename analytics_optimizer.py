@@ -136,19 +136,40 @@ Return ONLY valid JSON:
     except Exception as e:
         print(f"Strategy generation note: {e}")
 
+    ai_insight_text = ""
+    try:
+        insight_prompt = f"""
+तू 'भाग्यचक्र - आजचे राशीभविष्य' YouTube चॅनेलचा अनुभवी मराठी Growth Analyst आहेस.
+मुख्य उद्दिष्ट: वॉच-अवर्स आणि सबस्क्रायबर्स वेगवान वाढवून चॅनेल मोनेटाइज व स्थिर उत्पन्नक्षम करणे.
+
+मागील १४ दिवसांचा डेटा:
+- एकूण Subscribers: {total_subs} (१४ दिवसांत +{subs_14d})
+- एकूण Views: {total_ch_views:,} | १४ दिवसांत Watch Time: {watch_hours_14d} तास ({views_14d:,} views)
+- सरासरी AVD: {avd_m}:{avd_s:02d}
+- व्हिडिओ यादी: {json.dumps(video_summaries, ensure_ascii=False)}
+- रोजचा डेटा: {json.dumps(analytics_rows, ensure_ascii=False)}
+
+कृपया फक्त शुद्ध मराठीत, Telegram वर वाचायला सोपा असा थेट विश्लेषण रिपोर्ट द्या (कच्चे आकडे पुन्हा लिहू नका):
+१) ✅ काय चालले आणि का? (सर्वोत्तम २-३ व्हिडिओंचे कारण — विषय, टायटल शब्द, कालावधी, वेळ)
+२) ⚠️ कुठे गळती झाली आणि का? (कमी कामगिरी करणारे व्हिडिओ/तफावत)
+३) 🎯 पुढच्या ७ दिवसांसाठी ३ ठोस आणि मोजता येणारे बदल (नेमके छोटे प्रयोग)
+"""
+        ir = client.models.generate_content(model="gemini-3.5-flash-lite", contents=insight_prompt)
+        ai_insight_text = (ir.text or "").strip()
+    except Exception as e:
+        print(f"AI insight generation note: {e}")
+
     top_vids = sorted(video_summaries, key=lambda x: x["views"], reverse=True)[:3]
     top_lines = "\n".join([f"  {i+1}. {v['views']} views — {v['title'][:42]}..." for i, v in enumerate(top_vids)])
-    tip = strategy.get("recommended_hook_style", "")
     msg = (
-        f"📊 भाग्यचक्र Analytics रिपोर्ट ({end_date.strftime('%d %b %Y')})\n\n"
-        f"👥 एकूण Subscribers: {total_subs} (१४ दिवसांत +{subs_14d})\n"
-        f"👁️ एकूण Channel Views: {total_ch_views:,}\n"
-        f"⏱️ मागील १४ दिवस Watch Time: {watch_hours_14d} तास ({views_14d:,} views)\n"
-        f"⏳ सरासरी AVD: {avd_m}:{avd_s:02d} मिनिटे\n\n"
+        f"📊 भाग्यचक्र AI Analytics रिपोर्ट ({end_date.strftime('%d %b %Y')})\n\n"
+        f"👥 Subscribers: {total_subs} (१४ दिवसांत +{subs_14d}) | ⏱️ Watch Time: {watch_hours_14d} तास | ⏳ AVD: {avd_m}:{avd_s:02d}\n"
         f"🏆 टॉप ३ व्हिडिओ:\n{top_lines}"
     )
-    if tip:
-        msg += f"\n\n💡 सल्ला: {tip}"
+    if ai_insight_text:
+        msg += f"\n\n🧠 AI कारणमीमांसा व नियोजन:\n{ai_insight_text[:2800]}"
+    elif strategy.get("recommended_hook_style"):
+        msg += f"\n\n💡 सल्ला: {strategy['recommended_hook_style']}"
     if analytics_error:
         msg += "\n\n⚠️ टीप: Watch Time साठी Google Cloud मध्ये 'YouTube Analytics API' Enable करा आणि yt-analytics.readonly स्कोपसह नवीन Refresh Token घ्या."
     send_telegram_alert(msg)

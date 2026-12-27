@@ -211,7 +211,7 @@ export const TopicBadgesRow: React.FC<{ topics: string[]; delayFrames?: number }
               boxShadow: `0 6px 20px rgba(0,0,0,0.45)`,
             }}
           >
-            {renderIconSvg(t, meta.color)}
+            {iconBaseUrl ? <Img src={`${iconBaseUrl}/${t}.png`} style={{ width: 42, height: 42, objectFit: "contain" }} /> : renderIconSvg(t, meta.color)}
             <span
               style={{
                 color: "#FFFFFF",
@@ -229,7 +229,7 @@ export const TopicBadgesRow: React.FC<{ topics: string[]; delayFrames?: number }
   );
 };
 
-export const TopicShowcaseCard: React.FC<{ topics: string[] }> = ({ topics }) => {
+export const TopicShowcaseCard: React.FC<{ topics: string[]; iconBaseUrl?: string }> = ({ topics, iconBaseUrl }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
 
@@ -291,7 +291,7 @@ export const TopicShowcaseCard: React.FC<{ topics: string[] }> = ({ topics }) =>
               border: `2px solid ${meta.color}`,
             }}
           >
-            {renderIconSvg(t, meta.color)}
+            {iconBaseUrl ? <Img src={`${iconBaseUrl}/${t}.png`} style={{ width: 42, height: 42, objectFit: "contain" }} /> : renderIconSvg(t, meta.color)}
             <span
               style={{
                 color: "#FFFFFF",

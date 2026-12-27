@@ -1,0 +1,46 @@
+name: Custom Video Request (Telegram Form)
+
+on:
+  workflow_dispatch:
+    inputs:
+      yt_links:
+        description: "Newline separated YouTube reference URLs"
+        required: false
+        type: string
+      instructions:
+        description: "Idea, instructions & expectations (Marathi)"
+        required: true
+        type: string
+      publish_mode:
+        description: "Always unlisted or scheduled (never auto-public)"
+        required: true
+        default: "unlisted"
+        type: choice
+        options:
+          - unlisted
+          - scheduled
+      publish_time_ist:
+        description: "Optional IST publish time (YYYY-MM-DD HH:MM)"
+        required: false
+        type: string
+
+jobs:
+  custom_video:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+      - run: pip install -r requirements.txt
+      - name: Notify Telegram Request Received
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          if [ -n "$TELEGRAM_BOT_TOKEN" ] && [ -n "$TELEGRAM_CHAT_ID" ]; then
+            curl -s -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+              -d chat_id="${TELEGRAM_CHAT_ID}" \
+              --data-urlencode "text=🎬 कस्टम व्हिडिओ विनंती मिळाली! मोड: ${{ github.event.inputs.publish_mode }} (कधीही थेट Public होणार नाही)."
+          fi

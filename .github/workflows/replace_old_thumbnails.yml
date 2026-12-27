@@ -1,0 +1,41 @@
+name: Replace Old Long Thumbnails (V10 Unified)
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Dry run only (safe preview)"
+        required: true
+        default: true
+        type: boolean
+      max_videos:
+        description: "Max old Long videos to update"
+        required: true
+        default: "20"
+        type: string
+
+jobs:
+  replace_thumbs:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+      - name: Install Devanagari fonts
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends fonts-noto-core
+      - run: pip install -r requirements.txt
+      - name: Run Retroactive Thumbnail Replacer
+        env:
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+        run: |
+          if [ "${{ github.event.inputs.dry_run }}" = "true" ]; then
+            python -u replace_old_thumbnails.py --dry-run --max-videos "${{ github.event.inputs.max_videos }}"
+          else
+            python -u replace_old_thumbnails.py --max-videos "${{ github.event.inputs.max_videos }}"
+          fi
