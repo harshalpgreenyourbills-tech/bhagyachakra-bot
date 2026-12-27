@@ -272,7 +272,7 @@ def main():
         return
 
     vids = fetch_video_details_batched(youtube, vid_ids)
-    font_path = gu.find_marathi_font()
+    font_path = gu.find_devanagari_font()
     out_dir = Path("tmp_thumbs")
     out_dir.mkdir(exist_ok=True)
 
