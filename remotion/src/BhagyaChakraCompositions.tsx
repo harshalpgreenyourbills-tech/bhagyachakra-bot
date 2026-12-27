@@ -543,8 +543,8 @@ export const RashiSegmentComp: React.FC<SegmentProps> = (props) => {
             >
               <div
                 style={{
-                  width: 375,
-                  height: 375,
+                  width: 420,
+                  height: 420,
                   borderRadius: "50%",
                   backgroundColor: "rgba(10, 14, 35, 0.88)",
                   border: "6px solid #EBB941",
@@ -556,10 +556,10 @@ export const RashiSegmentComp: React.FC<SegmentProps> = (props) => {
               >
                 <Img
                   src={props.zodiacUrl}
-                  style={{ width: 285, height: 285, objectFit: "contain" }}
+                  style={{ width: 330, height: 330, objectFit: "contain" }}
                 />
               </div>
-              {props.rashiLabel && !props.isDedicatedSingleRashi ? (
+              {props.rashiLabel ? (
                 <div
                   style={{
                     marginTop: -26,

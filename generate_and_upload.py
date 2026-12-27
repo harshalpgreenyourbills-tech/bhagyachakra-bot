@@ -571,7 +571,7 @@ JSON फॉरमॅट:
         r_label = rashi_focus or "सर्व १२ राशी"
         prompt = f"""
 तुम्ही 'भाग्यचक्र' YouTube चॅनेलसाठी 'वार्षिक राशीभविष्य २०२७' सिरीजमधील सविस्तर व्हिडिओ ({r_label}) लिहीत आहात.
-एकूण लांबी अंदाजे {target_chars} अक्षरे (१० ते १२+ मिनिटे). शुद्ध नैसर्गिक मराठीत, आकडे शब्दांत आणि heading/highlights मध्ये इमोजी न वापरता लिहा.
+एकूण लांबी किमान {target_chars} ते {int(target_chars * 1.15)} अक्षरे (११ ते १४ मिनिटे, यापेक्षा कमी अजिबात नको). महत्त्वाचा कडक नियम: फक्त narration (बोलण्यासाठी) मध्येच आकडे शब्दांत लिहा; title, description, festival_badge, heading आणि highlights मध्ये नेहमी अंकांमध्येच (उदा. 2027 / २०२७) लिहा! इमोजी वापरू नका.
 जर "{rashi_focus}" ही एखादी एक राशी असेल तर त्या एका राशीचे २०२७ चे १२ महिन्यांचे / तिमाहीचे सविस्तर भविष्य (करिअर, धन, आरोग्य, विवाह, शनी-गुरू गोचर आणि शेवटी महाउपाय) ८–१० भागांत विभागून द्या; आणि जर "सर्व १२ राशी" असेल तर १५ भागांत (intro, 2027 ग्रहस्थिती, मेष ते मीन १२ राशी आणि शेवटी विशेष उपाय, extro) द्या.
 खालील अचूक JSON फॉरमॅटमध्येच उत्तर द्या (`rashi_index` हा नेहमीच पूर्णांक 0 ते 12 असावा — उदा. intro साठी 0, मेष=1, वृषभ=2, मिथुन=3, कर्क=4, सिंह=5, कन्या=6, तूळ=7, वृश्चिक=8, धनु=9, मकर=10, कुंभ=11, मीन=12; कधीही मराठी नाव वापरू नका):
 {{
@@ -894,6 +894,8 @@ def _extract_audio_bytes_from_generate_response(resp) -> bytes:
     raise ValueError("No inline audio data found in Gemini generate_content response")
 
 
+_LOCKED_TTS_ENGINE = None  # V10.1: lock one voice per video run
+
 def _synthesize_gemini_interaction_audio(
     tts_client: genai.Client, tts_text: str, gemini_voice: str, out_audio: Path
 ) -> float:
@@ -1189,7 +1191,13 @@ def render_marathi_thumbnail(
         bottom_banner = "मासिक राशी-भविष्य"
     elif mode in ("annual_2027", "mahavideo_2027"):
         top_red = "वर्ष २०२७"
-        mid_green = clean_fest[:16] if clean_fest else "संपूर्ण वर्ष"
+        _r_clean = clean_marathi_text(special_heading)
+        if any(w in _r_clean for w in ("दोन हजार", "२०२७", "2027", "वार्षिक")):
+            _r_clean = ""
+        if _r_clean:
+            mid_green = _r_clean if "राशी" in _r_clean else f"{_r_clean} राशी"
+        else:
+            mid_green = clean_fest[:14] if clean_fest and "दोन हजार" not in clean_fest else "संपूर्ण वर्ष"
         bottom_banner = "वार्षिक राशी-भविष्य"
     elif mode in ("festival", "festival_auto", "margashirsha_guruvar"):
         top_red = short_date
@@ -1715,7 +1723,7 @@ def build_segment_video_remotion(
             "hideTopBar": bool(effective_mode in ("margashirsha_guruvar", "monthly", "monthly_rashi", "annual_2027", "mahavideo_2027")),
             "isDedicatedSingleRashi": bool(is_dedicated_single_rashi or effective_mode == "margashirsha_guruvar"),
             "hideTopicBadges": False,
-            "topicIconBaseUrl": f"{base_url}/assets/topic_icons",
+            "topicIconBaseUrl": "",
             "durationSec": round(duration, 2),
         }
         if is_festival_mode:
@@ -1785,7 +1793,7 @@ def build_segment_video_remotion(
         right_layer_fc = (
             "[2:v]scale=-1:820[deity];[bg1][deity]overlay=x=W-w-40:y='H-h+6*sin(2*PI*t/6)'[bg2];"
             if has_deity
-            else "[2:v]scale=500:500,format=rgba,fade=t=in:st=0.4:d=0.5:alpha=1[tpv];[bg1][tpv]overlay=W-w-150:160[bg2];"
+            else "[2:v]scale=500:500,format=rgba,fade=t=in:st=0.4:d=0.5:alpha=1[tpv];[bg1][tpv]overlay=W-w-90:160[bg2];"
         )
         spot_fc_parts: list[str] = []
         cur_label = "bg3"
@@ -1978,7 +1986,7 @@ def build_segment_video(
             "[1:v]scale=760:760,rotate=2*PI*t/22:c=none:ow=760:oh=760[chk];"
             "[0:v][chk]overlay=W-w+40:30[bg1];"
             "[2:v]scale=500:500,format=rgba,fade=t=in:st=0.4:d=0.5:alpha=1[tpv];"
-            "[bg1][tpv]overlay=W-w-150:160[bg2];"
+            "[bg1][tpv]overlay=W-w-90:160[bg2];"
         )
     last_v = "bg2"
 

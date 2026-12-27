@@ -12,3 +12,4 @@ __pycache__/
 remotion/node_modules/
 remotion/build/
 .remotion/
+client_secrets.json

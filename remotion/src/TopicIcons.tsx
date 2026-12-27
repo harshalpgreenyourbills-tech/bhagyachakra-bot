@@ -211,7 +211,7 @@ export const TopicBadgesRow: React.FC<{ topics: string[]; delayFrames?: number }
               boxShadow: `0 6px 20px rgba(0,0,0,0.45)`,
             }}
           >
-            {iconBaseUrl ? <Img src={`${iconBaseUrl}/${t}.png`} style={{ width: 42, height: 42, objectFit: "contain" }} /> : renderIconSvg(t, meta.color)}
+            <Img src={iconBaseUrl ? `${iconBaseUrl}/${t}.png` : staticFile(`topic_icons/${t}.png`)} style={{ width: 44, height: 44, objectFit: "contain" }} />
             <span
               style={{
                 color: "#FFFFFF",
@@ -291,7 +291,7 @@ export const TopicShowcaseCard: React.FC<{ topics: string[]; iconBaseUrl?: strin
               border: `2px solid ${meta.color}`,
             }}
           >
-            {iconBaseUrl ? <Img src={`${iconBaseUrl}/${t}.png`} style={{ width: 42, height: 42, objectFit: "contain" }} /> : renderIconSvg(t, meta.color)}
+            <Img src={iconBaseUrl ? `${iconBaseUrl}/${t}.png` : staticFile(`topic_icons/${t}.png`)} style={{ width: 44, height: 44, objectFit: "contain" }} />
             <span
               style={{
                 color: "#FFFFFF",
