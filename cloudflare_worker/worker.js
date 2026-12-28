@@ -29,10 +29,13 @@ export default {
         const msg = cq.message || {};
         const chatId = String(msg.chat?.id || cq.from?.id || "");
 
-        if (env.TELEGRAM_CHAT_ID && chatId !== String(env.TELEGRAM_CHAT_ID)) {
-          await tgAnswerCallback(env.TELEGRAM_BOT_TOKEN, cqId, "Unauthorized", true);
+        const allowedIds = String(env.TELEGRAM_CHAT_ID || "").split(",").map((s) => s.trim()).filter(Boolean);
+        const fromId = String(cq.from?.id || "");
+        if (allowedIds.length > 0 && !allowedIds.includes(chatId) && !allowedIds.includes(fromId)) {
+          await tgAnswerCallback(env.TELEGRAM_BOT_TOKEN, cqId, `Unauthorized (chat:${chatId} from:${fromId})`, true);
           return new Response("Unauthorized", { status: 200 });
         }
+
 
         if (data === "cmt_proceed") {
           const ghRes = await fetch(
