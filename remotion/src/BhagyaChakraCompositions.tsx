@@ -236,7 +236,7 @@ const SwamiPersistentBadge: React.FC<{ swamiUrl?: string; pulse: number }> = ({
       background: "linear-gradient(90deg, rgba(130,22,8,0.94), rgba(195,70,12,0.94))",
       border: "2.5px solid #FFD54F",
       boxShadow: "0 0 20px rgba(255,193,7,0.45)",
-      transform: `scale(${pulse})`,
+      transform: "none",
     }}
   >
     {swamiUrl ? (
@@ -418,32 +418,7 @@ export const RashiSegmentComp: React.FC<SegmentProps> = (props) => {
         />
       ) : null}
 
-      {/* Optional Pixabay Related Photo Card (for festivals/special topics) */}
-      {props.relatedPhotoUrl && !props.isIntro ? (
-        <div
-          style={{
-            position: "absolute",
-            right: 52,
-            top: 105,
-            width: 390,
-            height: 230,
-            borderRadius: 22,
-            overflow: "hidden",
-            border: "3px solid #FFD54F",
-            boxShadow: "0 10px 30px rgba(0,0,0,0.6)",
-          }}
-        >
-          <Img
-            src={props.relatedPhotoUrl}
-            style={{
-              width: "100%",
-              height: "100%",
-              objectFit: "cover",
-              transform: `scale(${photoZoom})`,
-            }}
-          />
-        </div>
-      ) : null}
+      {/* V10.3: Top-right corner card removed per user QA feedback */}
 
       {/* Top Rotating Chakra + Deity on Right */}
       {props.chakraUrl ? (
@@ -496,28 +471,24 @@ export const RashiSegmentComp: React.FC<SegmentProps> = (props) => {
             <Img
               src={props.swamiUrl}
               style={{
-                width: 420,
-                height: 455,
+                width: 480,
+                height: 520,
                 objectFit: "contain",
-                filter: "drop-shadow(0 0 28px rgba(255, 215, 85, 0.85))",
+                filter: "drop-shadow(0 0 34px rgba(255, 215, 85, 0.90))",
               }}
             />
           ) : null}
           <div
             style={{
-              padding: "10px 30px",
-              borderRadius: 24,
-              background: "linear-gradient(90deg, #9C1909, #D94E0A)",
-              border: "3px solid #FFD755",
-              color: "#FFFDF5",
-              fontSize: 32,
-              fontWeight: 800,
+              color: "#FFE655",
+              fontSize: 48,
+              fontWeight: 900,
               fontFamily: "'Noto Sans Devanagari', sans-serif",
-              boxShadow: "0 0 24px rgba(255, 200, 60, 0.55)",
-              transform: `scale(${pulse})`,
+              textShadow: "0 4px 16px rgba(0,0,0,0.95), 0 0 22px rgba(255, 193, 7, 0.85)",
+              letterSpacing: 1,
             }}
           >
-            ॥ श्री स्वामी समर्थ ॥ • कमेंटमध्ये लिहा 🙏
+            ॥ श्री स्वामी समर्थ ॥
           </div>
         </div>
       ) : (

@@ -1,12 +1,13 @@
 /**
- * Bhagya Chakra V10.1 — Free Cloudflare Worker for Telegram /newvideo Bot Form
+ * Bhagya Chakra V10.3 — Free Cloudflare Worker for Telegram Bot
  * Handles:
- *  1) "/newvideo" command -> replies with button opening GitHub Pages single-page form
- *  2) WebApp form submission (web_app_data) -> triggers GitHub Actions custom_video.yml
+ *  1) "/newvideo" command -> opens GitHub Pages single-page form
+ *  2) WebApp form submission (web_app_data) -> triggers custom_video.yml
+ *  3) Inline Button clicks (callback_query): cmt_ok / cmt_no / cmt_ed / cmt_proceed
  *
- * Environment Variables (set in Cloudflare Worker Settings -> Variables & Secrets):
+ * Environment Variables (already configured in Cloudflare Worker Settings):
  *  - TELEGRAM_BOT_TOKEN
- *  - TELEGRAM_CHAT_ID (your chat id for security)
+ *  - TELEGRAM_CHAT_ID
  *  - GITHUB_TOKEN (Fine-grained PAT with Actions: write on bhagyachakra-bot)
  *  - GITHUB_REPO (harshalpgreenyourbills-tech/bhagyachakra-bot)
  *  - FORM_URL (https://harshalpgreenyourbills-tech.github.io/bhagyachakra-bot/custom_video_form.html)
@@ -15,10 +16,83 @@
 export default {
   async fetch(request, env) {
     if (request.method !== "POST") {
-      return new Response("Bhagya Chakra Telegram Worker OK", { status: 200 });
+      return new Response("Bhagya Chakra Telegram Worker V10.3 OK", { status: 200 });
     }
     try {
       const update = await request.json();
+
+      // 0) Handle Inline Keyboard Button clicks (callback_query)
+      if (update.callback_query) {
+        const cq = update.callback_query;
+        const cqId = cq.id;
+        const data = String(cq.data || "");
+        const msg = cq.message || {};
+        const chatId = String(msg.chat?.id || cq.from?.id || "");
+
+        if (env.TELEGRAM_CHAT_ID && chatId !== String(env.TELEGRAM_CHAT_ID)) {
+          await tgAnswerCallback(env.TELEGRAM_BOT_TOKEN, cqId, "Unauthorized", true);
+          return new Response("Unauthorized", { status: 200 });
+        }
+
+        if (data === "cmt_proceed") {
+          const ghRes = await fetch(
+            `https://api.github.com/repos/${env.GITHUB_REPO}/actions/workflows/comments_auto_reply.yml/dispatches`,
+            {
+              method: "POST",
+              headers: {
+                Authorization: `Bearer ${env.GITHUB_TOKEN}`,
+                Accept: "application/vnd.github+json",
+                "User-Agent": "bhagyachakra-telegram-worker",
+              },
+              body: JSON.stringify({
+                ref: "main",
+                inputs: { mode: "send", dry_run: "false" },
+              }),
+            }
+          );
+          const ok = ghRes.status === 204;
+          await tgAnswerCallback(
+            env.TELEGRAM_BOT_TOKEN,
+            cqId,
+            ok ? "✅ मंजूर कमेंट्ससाठी रिप्लाय वर्कफ्लो सुरू झाला!" : `❌ GitHub एरर: HTTP ${ghRes.status}`,
+            true
+          );
+          await tgSend(env.TELEGRAM_BOT_TOKEN, {
+            chat_id: chatId,
+            text: ok
+              ? "🚀 मंजूर कमेंट्सचे रिप्लाय पाठवणे GitHub Actions वर सुरू झाले आहे (स्मार्ट IST वेळेनुसार)."
+              : `❌ कमेंट रिप्लाय वर्कफ्लो सुरू झाला नाही: HTTP ${ghRes.status}`,
+          });
+          return new Response("OK", { status: 200 });
+        }
+
+        if (data.startsWith("cmt_ok:")) {
+          const idx = data.split(":")[1];
+          await tgAnswerCallback(env.TELEGRAM_BOT_TOKEN, cqId, `✅ #${Number(idx) + 1} मंजूर (Approve) केली!`, false);
+          return new Response("OK", { status: 200 });
+        }
+
+        if (data.startsWith("cmt_no:")) {
+          const idx = data.split(":")[1];
+          await tgAnswerCallback(env.TELEGRAM_BOT_TOKEN, cqId, `❌ #${Number(idx) + 1} वगळली (Reject)!`, false);
+          return new Response("OK", { status: 200 });
+        }
+
+        if (data.startsWith("cmt_ed:")) {
+          const idx = data.split(":")[1];
+          await tgAnswerCallback(env.TELEGRAM_BOT_TOKEN, cqId, `✏️ #${Number(idx) + 1} बदलासाठी खाली रिप्लाय पाठवा.`, false);
+          await tgSend(env.TELEGRAM_BOT_TOKEN, {
+            chat_id: chatId,
+            text: `✏️ कमेंट #${Number(idx) + 1} साठी तुमचा नवीन मराठी रिप्लाय खाली फॉरमॅटमध्ये पाठवा:
+/reply ${Number(idx) + 1} तुमचा मजकूर`,
+          });
+          return new Response("OK", { status: 200 });
+        }
+
+        await tgAnswerCallback(env.TELEGRAM_BOT_TOKEN, cqId, "बटण नोंदवले!", false);
+        return new Response("OK", { status: 200 });
+      }
+
       const msg = update.message;
       if (!msg) return new Response("OK", { status: 200 });
 
@@ -84,5 +158,17 @@ async function tgSend(token, payload) {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
+  });
+}
+
+async function tgAnswerCallback(token, callbackQueryId, text, showAlert = false) {
+  await fetch(`https://api.telegram.org/bot${token}/answerCallbackQuery`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      callback_query_id: callbackQueryId,
+      text,
+      show_alert: showAlert,
+    }),
   });
 }

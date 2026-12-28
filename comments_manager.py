@@ -151,53 +151,53 @@ def draft_ai_replies(comments: list[dict]) -> list[dict]:
 def send_telegram_review(comments: list[dict]) -> None:
     chat_id = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
     if not chat_id:
-        print("Missing TELEGRAM_CHAT_ID")
+        print("[COMMENTS] Missing TELEGRAM_CHAT_ID", flush=True)
         return
     if not comments:
+        print("[COMMENTS] 0 unanswered comments found. Sending quiet status.", flush=True)
         tg_call("sendMessage", {
             "chat_id": chat_id,
-            "text": "💬 भाग्यचक्र कमेंट तपासणी: सध्या एकही न दिलेला (unanswered) कमेंट नाही. सर्व शांत आहे!",
+            "text": "💬 भाग्यचक्र कमेंट्स रिपोर्ट: सध्या एकही न दिलेला (unanswered) कमेंट नाही. सर्व शांत आहे!",
         })
         return
 
     now_ist = datetime.datetime.now(IST)
     _, window_label = compute_send_window(now_ist)
-    header = (
-        f"💬 भाग्यचक्र कमेंट्स रिपोर्ट ({now_ist.strftime('%d %b %Y, %I:%M %p')})\n"
-        f"एकूण न दिलेले कमेंट्स: {len(comments)}\n"
-        f"आता Proceed दाबल्यास रिप्लाय वेळ: {window_label}\n\n"
-        "टीप: YouTube API मधून Creator Heart/Like ऑटो करता येत नाही, त्यामुळे खालील लिंकवर क्लिक करून आवडत्या कमेंट्सना Heart द्या."
-    )
-    tg_call("sendMessage", {"chat_id": chat_id, "text": header})
-
-    for idx, c in enumerate(comments[:12]):
-        txt = (
-            f"#{idx+1} 👤 {c['author']}\n"
-            f"💭 कमेंट: {c['text'][:220]}\n"
-            f"🤖 सुचवलेला रिप्लाय: {c['reply'] or '(स्पॅम/वगळा)'}\n"
-            f"🔗 {c['comment_url']}"
+    lines = [
+        f"💬 भाग्यचक्र कमेंट्स रिपोर्ट ({now_ist.strftime('%d %b %Y, %I:%M %p')})",
+        f"एकूण: {len(comments)} | रिप्लाय वेळ: {window_label}",
+        "━━━━━━━━━━━━━━━━━━",
+    ]
+    kb_rows = []
+    shown = comments[:10]
+    for idx, c in enumerate(shown):
+        status_icon = "✅" if c.get("status") == "approved" else "🚫"
+        short_cmt = (c["text"] or "").replace("\n", " ")[:65]
+        short_rep = (c["reply"] or "(स्पॅम/वगळा)").replace("\n", " ")[:65]
+        lines.append(
+            f"{idx+1}) {status_icon} {c['author']}: {short_cmt}\n"
+            f"   ↳ {short_rep} [लिंक]({c['comment_url']})"
         )
-        tg_call("sendMessage", {
-            "chat_id": chat_id,
-            "text": txt,
-            "reply_markup": {
-                "inline_keyboard": [[
-                    {"text": "✅ Approve", "callback_data": f"cmt_ok:{idx}"},
-                    {"text": "❌ Reject", "callback_data": f"cmt_no:{idx}"},
-                    {"text": "✏️ Modify", "callback_data": f"cmt_ed:{idx}"},
-                ]]
-            },
-        })
+        kb_rows.append([
+            {"text": f"✅ #{idx+1}", "callback_data": f"cmt_ok:{idx}"},
+            {"text": f"❌ #{idx+1}", "callback_data": f"cmt_no:{idx}"},
+            {"text": f"✏️ #{idx+1}", "callback_data": f"cmt_ed:{idx}"},
+        ])
 
-    tg_call("sendMessage", {
+    lines.append("━━━━━━━━━━━━━━━━━━")
+    lines.append("टीप: Creator Heart साठी [लिंक] वर क्लिक करा.")
+    kb_rows.append([{"text": "🚀 Proceed / Go (मंजूर रिप्लाय पाठवा)", "callback_data": "cmt_proceed"}])
+
+    body_text = "\n".join(lines)[:3950]
+    print(f"[COMMENTS] Sending single chart-style digest for {len(shown)} comments...", flush=True)
+    res = tg_call("sendMessage", {
         "chat_id": chat_id,
-        "text": "वरील सर्व मंजूर कमेंट्ससाठी खालील बटण दाबा:",
-        "reply_markup": {
-            "inline_keyboard": [[
-                {"text": "🚀 Proceed / Go (रिप्लाय पाठवा)", "callback_data": "cmt_proceed"}
-            ]]
-        },
+        "text": body_text,
+        "parse_mode": "Markdown",
+        "disable_web_page_preview": True,
+        "reply_markup": {"inline_keyboard": kb_rows},
     })
+    print(f"[COMMENTS] Telegram sendMessage ok={res.get('ok')}", flush=True)
 
 
 def dispatch_approved_replies(youtube, dry_run: bool = False) -> None:
@@ -271,7 +271,9 @@ def main():
 
     if args.mode == "review":
         comments = fetch_unanswered_comments(youtube)
+        print(f"[COMMENTS] Fetched {len(comments)} unanswered comments", flush=True)
         comments = draft_ai_replies(comments)
+        print(f"[COMMENTS] Drafted replies for {len(comments)} comments", flush=True)
         STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
         STATE_FILE.write_text(json.dumps({
             "created_at": datetime.datetime.now(IST).isoformat(),

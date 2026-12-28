@@ -1111,6 +1111,42 @@ def _fit_thumb_font(draw, text: str, font_path: str, max_w: int, start_size: int
     return ImageFont.truetype(font_path, min_size) if font_path else ImageFont.load_default()
 
 
+
+MARATHI_SHORT_MONTHS = {
+    1: "जाने.", 2: "फेब्रु.", 3: "मार्च", 4: "एप्रिल",
+    5: "मे", 6: "जून", 7: "जुलै", 8: "ऑग.",
+    9: "सप्टें.", 10: "ऑक्टो.", 11: "नोव्हें.", 12: "डिसें.",
+}
+
+
+def _to_devanagari_digits(text: str) -> str:
+    return str(text).translate(str.maketrans("0123456789", "०१२३४५६७८९"))
+
+
+def _format_weekly_range_mr(start_dt: datetime.date) -> str:
+    end_dt = start_dt + datetime.timedelta(days=6)
+    s_m = MARATHI_SHORT_MONTHS[start_dt.month]
+    e_m = MARATHI_SHORT_MONTHS[end_dt.month]
+    return f"{start_dt.day} {s_m} ते {end_dt.day} {e_m}"
+
+
+def _compute_deity_chakra_geometry(deity_img: Path, deity_h: int = 820, chk_size: int = 760, right_pad: int = 40) -> tuple[int, int, int, int]:
+    """Computes exact pixel coordinates so rotating chakra is dead-center behind deity/Swami."""
+    try:
+        with Image.open(deity_img) as _im:
+            _w, _h = _im.size
+            deity_w = int(round((_w / max(1, _h)) * deity_h))
+    except Exception:
+        deity_w = int(round(deity_h * 0.72))
+    deity_x = 1920 - deity_w - right_pad
+    deity_y = 1080 - deity_h
+    chk_cx = deity_x + deity_w // 2
+    chk_cy = deity_y + int(deity_h * 0.42)
+    chk_x = max(900, min(1920 - chk_size // 2, chk_cx - chk_size // 2))
+    chk_y = max(-40, min(1080 - chk_size // 2, chk_cy - chk_size // 2))
+    return deity_x, deity_y, chk_x, chk_y
+
+
 def render_marathi_thumbnail(
     date_str: str,
     weekday_idx: int,
@@ -1180,7 +1216,19 @@ def render_marathi_thumbnail(
     sub_hook = clean_marathi_text(hook_line)
 
     if mode == "weekly":
-        top_red = short_date
+        # V10.3: Weekly thumbnail MUST show date range (e.g. '25 डिसें. ते 31 डिसें.')
+        if "ते" in date_str:
+            top_red = date_str
+        else:
+            try:
+                _p = date_str.split()
+                _m_rev = {v: k for k, v in MARATHI_MONTHS.items()}
+                _d_val = int(_p[0])
+                _m_val = _m_rev.get(_p[1], 1)
+                _y_val = int(_p[2]) if len(_p) >= 3 else datetime.date.today().year
+                top_red = _format_weekly_range_mr(datetime.date(_y_val, _m_val, _d_val))
+            except Exception:
+                top_red = short_date
         mid_green = "साप्ताहिक"
         bottom_banner = "साप्ताहिक राशी-भविष्य"
         if not sub_hook:
@@ -1190,7 +1238,8 @@ def render_marathi_thumbnail(
         mid_green = clean_fest[:16] if clean_fest else "मासिक विशेष"
         bottom_banner = "मासिक राशी-भविष्य"
     elif mode in ("annual_2027", "mahavideo_2027"):
-        top_red = "वर्ष २०२७"
+        # V10.3: NO 'वर्ष' prefix — bold & bigger '२०२७' only!
+        top_red = "२०२७"
         _r_clean = clean_marathi_text(special_heading)
         if any(w in _r_clean for w in ("दोन हजार", "२०२७", "2027", "वार्षिक")):
             _r_clean = ""
@@ -1215,12 +1264,13 @@ def render_marathi_thumbnail(
     rcx = 925
 
     # Right top red text with thick white stroke
-    f_top = _fit_thumb_font(draw, top_red, font_path, max_w=640, start_size=122)
+    _top_start = 178 if mode in ("annual_2027", "mahavideo_2027") else (96 if mode == "weekly" else 122)
+    f_top = _fit_thumb_font(draw, top_red, font_path, max_w=650, start_size=_top_start)
     _draw_glow_text(
         img, (rcx, 122), top_red, f_top,
         fill=(235, 15, 15, 255),
         stroke_fill=(255, 255, 255, 255),
-        stroke_width=9,
+        stroke_width=12 if mode in ("annual_2027", "mahavideo_2027") else 9,
         glow_color=(255, 60, 40),
         glow_radius=10,
         anchor="mm",
@@ -1790,11 +1840,13 @@ def build_segment_video_remotion(
             v94_overlays.append((next_idx, t_st, t_en))
             next_idx += 1
         audio_map_idx = next_idx
-        right_layer_fc = (
-            "[2:v]scale=-1:820[deity];[bg1][deity]overlay=x=W-w-40:y='H-h+6*sin(2*PI*t/6)'[bg2];"
-            if has_deity
-            else "[2:v]scale=500:500,format=rgba,fade=t=in:st=0.4:d=0.5:alpha=1[tpv];[bg1][tpv]overlay=W-w-90:160[bg2];"
-        )
+        if has_deity:
+            _dx, _dy, _cx, _cy = _compute_deity_chakra_geometry(right_visual, deity_h=820, chk_size=760, right_pad=40)
+            right_layer_fc = f"[2:v]scale=-1:820[deity];[bg1][deity]overlay=x={_dx}:y={_dy}[bg2];"
+            chk_overlay_expr = f"overlay={_cx}:{_cy}"
+        else:
+            right_layer_fc = "[2:v]scale=500:500,format=rgba,fade=t=in:st=0.4:d=0.5:alpha=1[tpv];[bg1][tpv]overlay=W-w-90:160[bg2];"
+            chk_overlay_expr = "overlay=W-w+40:30"
         spot_fc_parts: list[str] = []
         cur_label = "bg3"
         if has_ticker:
@@ -1817,7 +1869,7 @@ def build_segment_video_remotion(
             tail_fc = base_tail + "".join(spot_fc_parts) + f"[{cur_label}]null[vout]"
         fc = (
             "[1:v]scale=760:760,rotate=2*PI*t/22:c=none:ow=760:oh=760[chk];"
-            "[0:v][chk]overlay=W-w+40:30[bg1];"
+            f"[0:v][chk]{chk_overlay_expr}[bg1];"
             f"{right_layer_fc}"
             f"[3:v]format=yuva420p,tpad=stop_mode=clone:stop_duration={hold_sec:.2f},"
             f"fade=t=out:st={fade_out_st:.2f}:d=0.6:alpha=1[ui];"
@@ -1975,11 +2027,12 @@ def build_segment_video(
             "[bg1][deity]overlay=(W-w)/2:65[bg2];"
         )
     elif has_deity:
+        _dx, _dy, _cx, _cy = _compute_deity_chakra_geometry(right_img, deity_h=820, chk_size=760, right_pad=40)
         fc = (
             "[1:v]scale=760:760,rotate=2*PI*t/22:c=none:ow=760:oh=760[chk];"
-            "[0:v][chk]overlay=W-w+40:30[bg1];"
+            f"[0:v][chk]overlay={_cx}:{_cy}[bg1];"
             "[2:v]scale=-1:820[deity];"
-            "[bg1][deity]overlay=x=W-w-40:y='H-h+6*sin(2*PI*t/6)'[bg2];"
+            f"[bg1][deity]overlay=x={_dx}:y={_dy}[bg2];"
         )
     else:
         fc = (
@@ -2717,7 +2770,27 @@ def main():
     # Render seamless-looping Remotion bottom TickerStrip once for all landscape videos
     ticker_webm = None
     if not is_vertical:
-        if effective_mode in ("festival", "festival_auto", "margashirsha_guruvar") and special_title_hint:
+        if effective_mode in ("annual_2027", "mahavideo_2027"):
+            _r_txt = f"{effective_rashi_name} राशी " if effective_rashi_name else "१२ राशींचे "
+            ticker_txt = (
+                f"॥ श्री स्वामी समर्थ ॥ • {_r_txt}वार्षिक राशीभविष्य २०२७ • शनी-गुरू गोचर, करियर, धनयोग व महाउपाय • "
+                f"भाग्यचक्र चॅनेल सबस्क्राईब करा व कमेंटमध्ये श्री स्वामी समर्थ लिहा 🙏"
+            )
+        elif effective_mode in ("monthly", "monthly_rashi"):
+            _nm_dt = target_date.date().replace(day=28) + datetime.timedelta(days=5)
+            _nm_lbl = f"{MARATHI_MONTHS[_nm_dt.month]} {_to_devanagari_digits(_nm_dt.year)}"
+            _r_txt = f"{effective_rashi_name} राशी " if effective_rashi_name else "१२ राशींचे "
+            ticker_txt = (
+                f"॥ श्री स्वामी समर्थ ॥ • {_r_txt}{_nm_lbl} मासिक राशीभविष्य व विशेष उपाय • "
+                f"भाग्यचक्र चॅनेल सबस्क्राईब करा व कमेंटमध्ये श्री स्वामी समर्थ लिहा 🙏"
+            )
+        elif effective_mode == "weekly":
+            _wk_rng = _format_weekly_range_mr(target_date.date())
+            ticker_txt = (
+                f"॥ श्री स्वामी समर्थ ॥ • साप्ताहिक राशीभविष्य ({_wk_rng}) • ७ दिवस १२ राशींचा वेग व महाउपाय • "
+                f"भाग्यचक्र चॅनेल सबस्क्राईब करा व कमेंटमध्ये श्री स्वामी समर्थ लिहा 🙏"
+            )
+        elif effective_mode in ("festival", "festival_auto", "margashirsha_guruvar") and special_title_hint:
             ticker_txt = (
                 f"॥ श्री स्वामी समर्थ ॥ • {special_title_hint} विशेष मार्गदर्शन, शुभ मुहूर्त व १२ राशींचे उपाय • "
                 f"भाग्यचक्र चॅनेल सबस्क्राईब करा व कमेंटमध्ये श्री स्वामी समर्थ लिहा 🙏"

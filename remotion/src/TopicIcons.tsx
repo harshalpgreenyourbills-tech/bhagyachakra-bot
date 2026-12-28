@@ -1,5 +1,5 @@
 import React from "react";
-import { spring, useCurrentFrame, useVideoConfig } from "remotion";
+import { Img, spring, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
 
 export type TopicKey =
   | "money"
@@ -171,9 +171,10 @@ const renderIconSvg = (topic: TopicKey, color: string, size = 32) => {
   }
 };
 
-export const TopicBadgesRow: React.FC<{ topics: string[]; delayFrames?: number }> = ({
+export const TopicBadgesRow: React.FC<{ topics: string[]; delayFrames?: number; iconBaseUrl?: string }> = ({
   topics,
   delayFrames = 20,
+  iconBaseUrl,
 }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
