@@ -3,6 +3,9 @@ name: YT Studio Analytics & Telegram Report
 on:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build_and_upload:
     runs-on: ubuntu-24.04
@@ -58,6 +61,18 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
         run: python -u analytics_optimizer.py
+
+      - name: Save strategy.json to repo
+        if: success()
+        run: |
+          if [ -f "assets/strategy.json" ]; then
+            git config user.name "bhagyachakra-bot"
+            git config user.email "bot@bhagyachakra.local"
+            git add assets/strategy.json
+            git diff --cached --quiet || git commit -m "chore: update analytics strategy [skip ci]"
+            git pull --rebase origin main || true
+            git push origin HEAD:main || true
+          fi
 
       - name: Notify Telegram on failure or cancellation
         if: failure() || cancelled()

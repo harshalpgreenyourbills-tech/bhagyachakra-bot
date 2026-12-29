@@ -235,42 +235,53 @@ def send_telegram_review(comments: list[dict]) -> None:
         return
 
     now_ist = datetime.datetime.now(IST)
-    _, window_label = compute_send_window(now_ist)
-    lines = [
-        f"💬 भाग्यचक्र कमेंट्स रिपोर्ट ({now_ist.strftime('%d %b %Y, %I:%M %p')})",
-        f"एकूण: {len(comments)} | रिप्लाय वेळ: {window_label}",
-        "━━━━━━━━━━━━━━━━━━",
-    ]
-    kb_rows = []
-    shown = comments[:10]
-    for idx, c in enumerate(shown):
-        status_icon = "✅" if c.get("status") == "approved" else "🚫"
-        short_cmt = (c["text"] or "").replace("\n", " ")[:65]
-        short_rep = (c["reply"] or "(स्पॅम/वगळा)").replace("\n", " ")[:65]
-        lines.append(
-            f"{idx+1}) {status_icon} {c['author']}: {short_cmt}\n"
-            f"   ↳ {short_rep} [लिंक]({c['comment_url']})"
-        )
-        kb_rows.append([
-            {"text": f"✅ #{idx+1}", "callback_data": f"cmt_ok:{idx}"},
-            {"text": f"❌ #{idx+1}", "callback_data": f"cmt_no:{idx}"},
-            {"text": f"✏️ #{idx+1}", "callback_data": f"cmt_ed:{idx}"},
-        ])
+    # V10.4.2 Fix: Paginate ALL comments (10 per Telegram message) so none are approved unseen,
+    # and show accurate dispatch timing (since there is no 6 PM IST cron yet).
+    page_size = 10
+    total_pages = (len(comments) + page_size - 1) // page_size
+    for page in range(total_pages):
+        start_i = page * page_size
+        end_i = min(start_i + page_size, len(comments))
+        batch = comments[start_i:end_i]
+        lines = [
+            f"💬 भाग्यचक्र कमेंट्स रिपोर्ट ({now_ist.strftime('%d %b %Y, %I:%M %p')}) — भाग {page+1}/{total_pages}",
+            f"एकूण: {len(comments)} (दाखवत आहोत: #{start_i+1} ते #{end_i})",
+            "रिप्लाय वेळ: Proceed दाबताच लगेच (२५-७५ सेकंद मानवी अंतराने)",
+            "━━━━━━━━━━━━━━━━━━",
+        ]
+        kb_rows = []
+        for offset, c in enumerate(batch):
+            idx = start_i + offset
+            status_icon = "✅" if c.get("status") == "approved" else "🚫"
+            short_cmt = (c["text"] or "").replace("\n", " ")[:65]
+            short_rep = (c["reply"] or "(स्पॅम/वगळा)").replace("\n", " ")[:65]
+            lines.append(
+                f"{idx+1}) {status_icon} {c['author']}: {short_cmt}\n"
+                f"   ↳ {short_rep} [लिंक]({c['comment_url']})"
+            )
+            kb_rows.append([
+                {"text": f"✅ #{idx+1}", "callback_data": f"cmt_ok:{idx}"},
+                {"text": f"❌ #{idx+1}", "callback_data": f"cmt_no:{idx}"},
+                {"text": f"✏️ #{idx+1}", "callback_data": f"cmt_ed:{idx}"},
+            ])
 
-    lines.append("━━━━━━━━━━━━━━━━━━")
-    lines.append("टीप: Creator Heart साठी [लिंक] वर क्लिक करा.")
-    kb_rows.append([{"text": "🚀 Proceed / Go (मंजूर रिप्लाय पाठवा)", "callback_data": "cmt_proceed"}])
+        lines.append("━━━━━━━━━━━━━━━━━━")
+        if page == total_pages - 1:
+            lines.append("टीप: Creator Heart साठी [लिंक] वर क्लिक करा.")
+            kb_rows.append([{"text": f"🚀 Proceed / Go (सर्व {len(comments)} मंजूर रिप्लाय पाठवा)", "callback_data": "cmt_proceed"}])
 
-    body_text = "\n".join(lines)[:3950]
-    print(f"[COMMENTS] Sending single chart-style digest for {len(shown)} comments...", flush=True)
-    res = tg_call("sendMessage", {
-        "chat_id": chat_id,
-        "text": body_text,
-        "parse_mode": "Markdown",
-        "disable_web_page_preview": True,
-        "reply_markup": {"inline_keyboard": kb_rows},
-    })
-    print(f"[COMMENTS] Telegram sendMessage ok={res.get('ok')}", flush=True)
+        body_text = "\n".join(lines)[:3950]
+        print(f"[COMMENTS] Sending digest page {page+1}/{total_pages} (#{start_i+1}-#{end_i})...", flush=True)
+        res = tg_call("sendMessage", {
+            "chat_id": chat_id,
+            "text": body_text,
+            "parse_mode": "Markdown",
+            "disable_web_page_preview": True,
+            "reply_markup": {"inline_keyboard": kb_rows},
+        })
+        print(f"[COMMENTS] Telegram sendMessage page {page+1} ok={res.get('ok')}", flush=True)
+        if page < total_pages - 1:
+            time.sleep(0.8)
 
 
 def dispatch_approved_replies(youtube, dry_run: bool = False) -> None:
