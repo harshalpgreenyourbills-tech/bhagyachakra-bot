@@ -8,9 +8,10 @@
       "text": "Ok",
       "published_at": "2026-12-29T13:44:20Z",
       "comment_url": "https://www.youtube.com/watch?v=zW1CrGDe3qw&lc=Ugy204KmS6zklN3_h1l4AaABAg",
-      "status": "approved",
+      "status": "sent",
       "reply": "धन्यवाद! आपल्या काही शंका किंवा प्रतिक्रिया असतील तर नक्की सांगा.",
-      "source": "ai"
+      "source": "ai",
+      "sent_at": "2026-12-29T19:56:16.982309+05:30"
     },
     {
       "thread_id": "Ugwuw-3xKEPoaWEkZ1p4AaABAg",
@@ -19,9 +20,10 @@
       "text": "Jai bajarnga bali",
       "published_at": "2026-12-29T10:30:26Z",
       "comment_url": "https://www.youtube.com/watch?v=79735XaGYM0&lc=Ugwuw-3xKEPoaWEkZ1p4AaABAg",
-      "status": "approved",
+      "status": "sent",
       "reply": "जय बजरंगबली! बजरंगबलींची कृपा आपल्यावर सदैव राहो.",
-      "source": "ai"
+      "source": "ai",
+      "sent_at": "2026-12-29T19:57:26.492947+05:30"
     },
     {
       "thread_id": "UgxMpzdlUmiHZMxEdYZ4AaABAg",
@@ -30,9 +32,10 @@
       "text": "Shri swami samarth",
       "published_at": "2026-12-29T10:21:08Z",
       "comment_url": "https://www.youtube.com/watch?v=79735XaGYM0&lc=UgxMpzdlUmiHZMxEdYZ4AaABAg",
-      "status": "approved",
+      "status": "sent",
       "reply": "श्री स्वामी समर्थ! 🙏 स्वामींचा आशीर्वाद सदैव आपल्या पाठीशी राहो.",
-      "source": "rulebook"
+      "source": "rulebook",
+      "sent_at": "2026-12-29T19:57:51.977874+05:30"
     }
   ]
 }
