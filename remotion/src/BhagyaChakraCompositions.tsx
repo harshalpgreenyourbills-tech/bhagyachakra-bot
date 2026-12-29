@@ -604,14 +604,15 @@ export const RashiSegmentComp: React.FC<SegmentProps> = (props) => {
         </div>
       )}
 
-      {/* V10.4: Large Broadcast-Style Animated Topic Sticker Pop-up (190px) */}
-      {!props.isIntro && !props.hideTopicBadges && (props.topics || []).length > 0 ? (
+      {/* V10.4.1: Collision-Free Topic Sticker Pop-up in open middle-top sky gap (x=1025..1325, y=100..330) */}
+      {!props.isIntro && props.rashiIndex >= 1 && !props.hideTopicBadges && (props.topics || []).length > 0 ? (
         <div
           style={{
             position: "absolute",
-            right: 455,
-            top: 235,
-            transform: `scale(${spring({ frame: Math.max(0, frame - 18), fps, config: { damping: 10, stiffness: 120 } })})`,
+            left: 1025,
+            top: 100,
+            transformOrigin: "top left",
+            transform: `scale(${0.84 * spring({ frame: Math.max(0, frame - 18), fps, config: { damping: 10, stiffness: 120 } })})`,
             opacity: interpolate(frame, [16, 30], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" }),
             pointerEvents: "none",
           }}

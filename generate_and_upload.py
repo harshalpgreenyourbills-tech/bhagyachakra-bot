@@ -1831,14 +1831,10 @@ def build_segment_video_remotion(
             next_idx = 5
         else:
             next_idx = 4
-        # V9.4 Narration-Synced TopicSpotlight overlays (placed right below lucky color/number bar at x=463, y=310)
+        # V10.4.1 Fix: Disable FFmpeg overlay=463:380 duplicate "सध्याचा मुख्य विषय" pill
+        # that overlapped Remotion TopicBadgesRow (x=508, y=342-410). Remotion renders
+        # TopicBadgesRow + collision-free TopicShowcaseCard cleanly.
         v94_overlays: list[tuple[int, float, float]] = []
-        for s_i, (t_key, t_st, t_en) in enumerate(v94_timeline):
-            sp_png = out_mp4.with_name(f"{out_mp4.stem}_spot_{s_i}_{t_key}.png")
-            render_topic_spotlight_png(t_key, sp_png, font_path)
-            inputs.extend(["-loop", "1", "-i", str(sp_png)])
-            v94_overlays.append((next_idx, t_st, t_en))
-            next_idx += 1
         audio_map_idx = next_idx
         if has_deity:
             _dx, _dy, _cx, _cy = _compute_deity_chakra_geometry(right_visual, deity_h=820, chk_size=760, right_pad=40)
@@ -2720,10 +2716,10 @@ def main():
     work_dir = Path("build_tmp")
     work_dir.mkdir(exist_ok=True)
     if effective_mode == "short_1liner":
+        # V10.4.1 Fix: Keep TTS Quota Lock active for 1-liner Shorts (edge-tts only)
         use_edge_uniform = True
         audio_files = []
         seg_durations = []
-        use_edge_uniform = False
         hook_mp3 = work_dir / "1l_hook.mp3"
         d0, fell_back = generate_segment_audio(data["intro_hook"], gemini_voice, edge_voice, hook_mp3, rate="+15%", force_edge=use_edge_uniform)
         use_edge_uniform = use_edge_uniform or fell_back
