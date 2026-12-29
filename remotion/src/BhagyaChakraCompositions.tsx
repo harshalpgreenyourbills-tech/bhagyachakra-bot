@@ -458,34 +458,35 @@ export const RashiSegmentComp: React.FC<SegmentProps> = (props) => {
         <div
           style={{
             position: "absolute",
-            left: 70,
-            top: 64,
+            left: 44,
+            top: 18,
             display: "flex",
             flexDirection: "column",
             alignItems: "center",
-            gap: 12,
-            transform: `scale(${plateScale})`,
+            gap: 4,
+            transform: "none",
           }}
         >
           {props.swamiUrl ? (
             <Img
               src={props.swamiUrl}
               style={{
-                width: 480,
-                height: 520,
+                width: 610,
+                height: 620,
                 objectFit: "contain",
-                filter: "drop-shadow(0 0 34px rgba(255, 215, 85, 0.90))",
+                filter: "drop-shadow(0 0 38px rgba(255, 215, 85, 0.95))",
               }}
             />
           ) : null}
           <div
             style={{
+              marginTop: -18,
               color: "#FFE655",
-              fontSize: 48,
+              fontSize: 56,
               fontWeight: 900,
               fontFamily: "'Noto Sans Devanagari', sans-serif",
-              textShadow: "0 4px 16px rgba(0,0,0,0.95), 0 0 22px rgba(255, 193, 7, 0.85)",
-              letterSpacing: 1,
+              textShadow: "0 5px 18px rgba(0,0,0,0.98), 0 0 26px rgba(255, 193, 7, 0.9)",
+              letterSpacing: 1.2,
             }}
           >
             ॥ श्री स्वामी समर्थ ॥
@@ -602,6 +603,22 @@ export const RashiSegmentComp: React.FC<SegmentProps> = (props) => {
           ) : null}
         </div>
       )}
+
+      {/* V10.4: Large Broadcast-Style Animated Topic Sticker Pop-up (190px) */}
+      {!props.isIntro && !props.hideTopicBadges && (props.topics || []).length > 0 ? (
+        <div
+          style={{
+            position: "absolute",
+            right: 455,
+            top: 235,
+            transform: `scale(${spring({ frame: Math.max(0, frame - 18), fps, config: { damping: 10, stiffness: 120 } })})`,
+            opacity: interpolate(frame, [16, 30], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" }),
+            pointerEvents: "none",
+          }}
+        >
+          <TopicShowcaseCard topics={(props.topics || []).slice(0, 1)} iconBaseUrl={props.topicIconBaseUrl} />
+        </div>
+      ) : null}
 
       {/* Compulsory Swami + Ghoshna + CTA Badge on non-intro segments */}
       {!props.isIntro ? <SwamiPersistentBadge swamiUrl={props.swamiUrl} pulse={pulse} /> : null}

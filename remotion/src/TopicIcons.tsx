@@ -253,7 +253,9 @@ export const TopicShowcaseCard: React.FC<{ topics: string[]; iconBaseUrl?: strin
         borderRadius: 26,
         backgroundColor: "rgba(10, 14, 35, 0.88)",
         border: "3px solid rgba(235, 185, 65, 0.85)",
-        width: 470,
+        width: 310,
+        alignItems: "center",
+        textAlign: "center",
         transform: `scale(${pulse})`,
         boxShadow: "0 12px 32px rgba(0,0,0,0.55)",
       }}
@@ -292,11 +294,11 @@ export const TopicShowcaseCard: React.FC<{ topics: string[]; iconBaseUrl?: strin
               border: `2px solid ${meta.color}`,
             }}
           >
-            <Img src={iconBaseUrl ? `${iconBaseUrl}/${t}.png` : staticFile(`topic_icons/${t}.png`)} style={{ width: 44, height: 44, objectFit: "contain" }} />
+            <Img src={iconBaseUrl ? `${iconBaseUrl}/${t}.png` : staticFile(`topic_icons/${t}.png`)} style={{ width: 120, height: 120, objectFit: "contain", filter: "drop-shadow(0 0 18px rgba(255,213,79,0.75))" }} />
             <span
               style={{
-                color: "#FFFFFF",
-                fontSize: 28,
+                color: "#FFE88A",
+                fontSize: 32,
                 fontWeight: 700,
                 fontFamily: "'Noto Sans Devanagari', sans-serif",
               }}

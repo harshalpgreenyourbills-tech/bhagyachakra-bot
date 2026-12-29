@@ -20,6 +20,9 @@ on:
         default: false
         type: boolean
 
+permissions:
+  contents: write
+
 jobs:
   comments_job:
     runs-on: ubuntu-24.04
@@ -45,4 +48,12 @@ jobs:
             python -u comments_manager.py --mode "$MODE" --dry-run
           else
             python -u comments_manager.py --mode "$MODE"
+          fi
+      - name: Save pending comments state to repo
+        run: |
+          if [ -f state/pending_comments.json ]; then
+            git config user.name "bhagyachakra-bot"
+            git config user.email "bot@bhagyachakra.local"
+            git add state/pending_comments.json
+            git diff --cached --quiet || (git commit -m "chore: update pending comments state [skip ci]" && git push)
           fi

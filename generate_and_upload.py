@@ -458,7 +458,7 @@ def generate_content_with_gemini(
         prompt = f"""
 तुम्ही एक अनुभवी वैदिक ज्योतिषी आणि 'भाग्यचक्र' (Bhagya Chakra) YouTube चॅनेलचे स्क्रिप्ट लेखक आहात.
 दिनांक: {date_str} | वार: {weekday_mr} | आजचे विशेष दैवत: {god_name}
-एकूण स्क्रिप्टची लांबी अंदाजे {target_chars} अक्षरे असावी (१७.५ ते १९.५ मिनिटांचा सविस्तर, ओघवता व प्रभावी व्हिडिओ; किमान १७ मिनिटे पूर्ण झालीच पाहिजेत).
+एकूण स्क्रिप्टची लांबी किमान {target_chars} अक्षरे असावी (किमान २० ते २३ मिनिटांचा सविस्तर, ओघवता व प्रभावी व्हिडिओ; २० मिनिटांपेक्षा कमी अजिबात नको).
 
 खालील अधिकृत पंचांग माहितीचाच वापर करा (अंदाजे आकडे लिहू नका):
 {panchang_facts}
@@ -2720,6 +2720,7 @@ def main():
     work_dir = Path("build_tmp")
     work_dir.mkdir(exist_ok=True)
     if effective_mode == "short_1liner":
+        use_edge_uniform = True
         audio_files = []
         seg_durations = []
         use_edge_uniform = False
@@ -2814,7 +2815,10 @@ def main():
     elapsed_sec = 0.0
     parts = data["parts"]
     total_parts = len(parts)
-    use_edge_uniform = False
+    # V10.4 TTS Quota Lock: Reserve Gemini TTS 10 req/day STRICTLY for Daily Long!
+    use_edge_uniform = (effective_mode != "long")
+    if use_edge_uniform:
+        print(f"TTS Mode Lock: using edge-tts directly for mode={effective_mode} (preserving Gemini TTS quota for Daily Long)")
     for idx, part in enumerate(parts):
         print(f"Part {idx + 1}/{total_parts}: generating audio ({part.get('id', idx)})...")
         if idx > 0 and not use_edge_uniform:

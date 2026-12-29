@@ -109,18 +109,89 @@ def fetch_unanswered_comments(youtube, max_threads: int = 30) -> list[dict]:
     return pending
 
 
+RULEBOOK_FILE = ROOT_DIR / "assets" / "comment_replies_mr.json"
+RASHI_KEYWORDS = ("मेष", "वृषभ", "मिथुन", "कर्क", "सिंह", "कन्या", "तूळ", "वृश्चिक", "धनु", "मकर", "कुंभ", "मीन", "mesh", "vrushabh", "vrishabh", "mithun", "kark", "singh", "kanya", "tula", "vrishchik", "dhanu", "makar", "kumbh", "meen")
+
+
+def _load_reply_rulebook() -> dict:
+    try:
+        if RULEBOOK_FILE.exists():
+            return json.loads(RULEBOOK_FILE.read_text(encoding="utf-8"))
+    except Exception as exc:
+        print(f"[COMMENTS] Rulebook load note: {exc}", flush=True)
+    return {}
+
+
+def _match_rulebook_reply(text: str, rb: dict, used: set[str]) -> str | None:
+    t = (text or "").strip().lower()
+    if not t:
+        return None
+    # Personal / long / custom question comments -> always go to AI
+    custom_hints = ("?", "फायदा", "धनलाभ", "घर", "गाडी", "प्रॉपर्टी", "लग्न", "नोकरी", "आरोग्य", "खरे", "खरी", "सांगा", "उपाय", "कृपया", "माहिती")
+    if len(t) > 55 or any(h in t for h in custom_hints):
+        return None
+
+    bucket = None
+    if any(k in t for k in ("स्वामी", "swami", "अक्कलकोट", "akalkot", "samarth")):
+        bucket = "swami_samarth"
+    elif any(k in t for k in ("श्रीराम", "shriram", "jai shri ram", "जय श्री राम", "राम")):
+        bucket = "shriram"
+    elif any(k in t for k in ("महादेव", "mahadev", "shiva", "हर हर", "ओम नमः शिवाय")):
+        bucket = "mahadev"
+    elif any(k in t for k in ("गणपती", "ganpati", "मोरया", "morya", "bappa", "बाप्पा")):
+        bucket = "ganpati"
+    elif any(k in t for k in ("छान", "आवडला", "सुंदर", "खूप छान", "मस्त", "nice", "good", "super", "great")):
+        bucket = "liked_video"
+    elif any(k in t for k in ("धन्यवाद", "आभार", "thanks", "thank you")):
+        bucket = "general_thanks"
+    elif any(k in t for k in ("आशीर्वाद", "शुभेच्छा", "bless")):
+        bucket = "blessings"
+    elif len(t) <= 22 and any(r in t for r in RASHI_KEYWORDS):
+        bucket = "rashi_only"
+
+    if not bucket:
+        return None
+    opts = rb.get(bucket) or []
+    if not opts:
+        return None
+    fresh = [o for o in opts if o not in used] or opts
+    pick = random.choice(fresh)
+    used.add(pick)
+    return pick
+
+
 def draft_ai_replies(comments: list[dict]) -> list[dict]:
     if not comments:
         return []
+    rb = _load_reply_rulebook()
+    used_replies: set[str] = set()
+    need_ai: list[tuple[int, dict]] = []
+    rb_count = 0
+
+    for idx, c in enumerate(comments):
+        rep = _match_rulebook_reply(c.get("text", ""), rb, used_replies)
+        if rep:
+            c["reply"] = rep
+            c["status"] = "approved"
+            c["source"] = "rulebook"
+            rb_count += 1
+        else:
+            need_ai.append((idx, c))
+
+    print(f"[COMMENTS] Rulebook handled {rb_count}/{len(comments)} comments (0 AI calls); AI queue: {len(need_ai)}", flush=True)
+    if not need_ai:
+        return comments
+
     client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
-    payload = [{"i": idx, "author": c["author"], "text": c["text"]} for idx, c in enumerate(comments)]
+    payload = [{"i": idx, "author": c["author"], "text": c["text"]} for idx, c in need_ai]
     prompt = (
         "तू 'भाग्यचक्र - आजचे राशीभविष्य' YouTube चॅनेलचा विनम्र मराठी कम्युनिटी मॅनेजर आहेस.\n"
         "खालील न दिलेल्या (unanswered) कमेंट्स वाचून प्रत्येकीसाठी लहान (१-२ ओळींचा), नैसर्गिक, आपुलकीचा मराठी रिप्लाय तयार कर.\n"
         "नियम:\n"
-        "- भक्तीभाव असेल तर '॥ श्री स्वामी समर्थ ॥' ने सुरुवात किंवा शेवट कर.\n"
+        "- भक्तीभाव असेल तर 'श्री स्वामी समर्थ!' ने सुरुवात किंवा शेवट कर.\n"
+        "- धनलाभ, घर, गाडी किंवा भविष्यवाणी खरी ठरल्यास मनापासून अभिनंदन व ईश्वरी कृपेच्या शुभेच्छा दे.\n"
         "- स्पॅम/असभ्य कमेंट असेल तर action='reject' आणि reply='' ठेव.\n"
-        "- कोणतेही खोटे आश्वासन देऊ नकोस.\n\n"
+        "- आर्थिक लाभ किंवा भविष्यवाणीबाबत कोणतीही खोटी खात्री देऊ नकोस.\n\n"
         f"कमेंट्स: {json.dumps(payload, ensure_ascii=False)}\n\n"
         'फक्त JSON यादी परत कर: [{"i": 0, "action": "reply", "reply": "..."}]'
     )
@@ -132,19 +203,21 @@ def draft_ai_replies(comments: list[dict]) -> list[dict]:
         )
         drafts = json.loads(r.text)
         by_i = {d["i"]: d for d in drafts if isinstance(d, dict) and "i" in d}
-        for idx, c in enumerate(comments):
+        for idx, c in need_ai:
             d = by_i.get(idx, {})
             if d.get("action") == "reject":
                 c["status"] = "rejected"
                 c["reply"] = ""
             else:
-                c["reply"] = (d.get("reply") or "॥ श्री स्वामी समर्थ ॥ आपल्या प्रतिसादाबद्दल मनःपूर्वक धन्यवाद!").strip()
+                c["reply"] = (d.get("reply") or "श्री स्वामी समर्थ! 🙏 आपल्या प्रेमळ प्रतिसादाबद्दल मनःपूर्वक धन्यवाद!").strip()
                 c["status"] = "approved"
+            c["source"] = "ai"
     except Exception as exc:
-        print(f"AI reply draft fallback: {exc}")
-        for c in comments:
-            c["reply"] = "॥ श्री स्वामी समर्थ ॥ आपल्या प्रतिसादाबद्दल मनःपूर्वक धन्यवाद!"
+        print(f"[COMMENTS] AI reply draft fallback: {exc}", flush=True)
+        for _, c in need_ai:
+            c["reply"] = "श्री स्वामी समर्थ! 🙏 आपल्या प्रेमळ प्रतिसादाबद्दल मनःपूर्वक धन्यवाद!"
             c["status"] = "approved"
+            c["source"] = "fallback"
     return comments
 
 

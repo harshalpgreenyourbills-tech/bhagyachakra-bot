@@ -101,7 +101,8 @@ def main():
 
     views_14d = sum(r[1] for r in analytics_rows) if analytics_rows else 0
     watch_hours_14d = round(sum(r[2] for r in analytics_rows) / 60.0, 1) if analytics_rows else 0.0
-    avg_avd_sec = int(sum(r[3] for r in analytics_rows) / len(analytics_rows)) if analytics_rows else 0
+    total_w_views = sum(r[1] for r in analytics_rows) if analytics_rows else 0
+    avg_avd_sec = int(sum(r[1] * r[3] for r in analytics_rows) / total_w_views) if total_w_views > 0 else 0
     subs_14d = sum(r[5] for r in analytics_rows) if analytics_rows else 0
     avd_m, avd_s = divmod(avg_avd_sec, 60)
 
