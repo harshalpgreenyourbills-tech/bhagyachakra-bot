@@ -1,7 +1,7 @@
 """
-Bhagya Chakra V10.6 — Auto YouTube Playlist Sync
+Bhagya Chakra V10.6.1 — Auto YouTube Playlist Sync
 Reads ALL playlists on the authenticated channel, classifies every video by type
-(Daily Long, Shorts, Weekly, Monthly, Annual 2027, Festival/Margashirsha),
+(Monthly, Annual 2027, Weekly, Festival/Margashirsha, Shorts, Daily Long),
 adds missing videos safely without duplicates, and sends a Telegram completion report.
 """
 import argparse
@@ -40,9 +40,11 @@ def send_telegram(text: str) -> None:
         print(f"[PLAYLIST] Telegram error: {exc}", flush=True)
 
 
+# V10.6.1 Fix: monthly MUST be checked before annual_2027 so "जानेवारी 2027 मासिक"
+# goes strictly to the Monthly playlist rather than Annual 2027.
 RULES = [
+    ("monthly", ("मासिक", "monthly"), ("मासिक", "monthly")),
     ("annual_2027", ("2027", "२०२७", "वार्षिक"), ("2027", "२०२७", "वार्षिक", "annual")),
-    ("monthly", ("मासिक", "जानेवारी", "फेब्रुवारी", "डिसेंबर", "monthly"), ("मासिक", "monthly")),
     ("weekly", ("साप्ताहिक", "आठवडा", "weekly"), ("साप्ताहिक", "weekly")),
     ("festival", ("मार्गशीर्ष", "महालक्ष्मी", "व्रत", "सण", "एकादशी", "festival", "उपाय"), ("व्रत", "सण", "मार्गशीर्ष", "विशेष", "उपाय", "festival")),
     ("shorts", ("shorts", "#shorts", "एका मिनिटात", "१ मिनिटात", "शॉर्ट्स"), ("short", "शॉर्ट्स", "एका मिनिटात")),
@@ -58,18 +60,19 @@ def classify_video(title: str) -> str | None:
     return None
 
 
-def match_playlist(bucket: str, playlists: list[tuple[str, str]]) -> tuple[str, str] | None:
-    for b, _, p_kws in RULES:
-        if b != bucket:
-            continue
-        for pid, ptitle in playlists:
-            pt = ptitle.lower()
-            if any(k.lower() in pt for k in p_kws):
-                return pid, ptitle
+def match_playlist_for_bucket(playlists: list[dict], bucket: str) -> dict | None:
+    rule = next((r for r in RULES if r[0] == bucket), None)
+    if not rule:
+        return None
+    _, _, p_kws = rule
+    for pl in playlists:
+        ptitle = pl["snippet"]["title"].lower()
+        if any(k.lower() in ptitle for k in p_kws):
+            return pl
     return None
 
 
-def fetch_existing_items(yt, playlist_id: str) -> set[str]:
+def fetch_playlist_video_ids(yt, playlist_id: str) -> set[str]:
     vids = set()
     token = None
     while True:
@@ -97,25 +100,22 @@ def main():
     playlists = []
     token = None
     while True:
-        resp = yt.playlists().list(part="snippet", mine=True, maxResults=50, pageToken=token).execute()
-        for it in resp.get("items", []):
-            playlists.append((it["id"], it["snippet"]["title"]))
+        resp = yt.playlists().list(part="snippet,contentDetails", mine=True, maxResults=50, pageToken=token).execute()
+        playlists.extend(resp.get("items", []))
         token = resp.get("nextPageToken")
         if not token:
             break
 
-    print(f"Found {len(playlists)} playlists:")
-    for pid, pt in playlists:
-        print(f"  - {pt} ({pid})")
-
-    bucket_map = {}
-    existing_cache = {}
-    for b, _, _ in RULES:
-        m = match_playlist(b, playlists)
-        if m:
-            bucket_map[b] = m
-            existing_cache[m[0]] = fetch_existing_items(yt, m[0])
-            print(f"Mapped bucket '{b}' -> '{m[1]}' ({len(existing_cache[m[0]])} existing)")
+    print(f"[PLAYLIST] Found {len(playlists)} playlists on channel.", flush=True)
+    bucket_to_pl = {}
+    pl_existing = {}
+    for bucket, _, _ in RULES:
+        pl = match_playlist_for_bucket(playlists, bucket)
+        if pl:
+            pid = pl["id"]
+            bucket_to_pl[bucket] = pl
+            pl_existing[pid] = fetch_playlist_video_ids(yt, pid)
+            print(f"  - {bucket} -> '{pl['snippet']['title']}' ({len(pl_existing[pid])} existing)", flush=True)
 
     videos = []
     token = None
@@ -129,44 +129,51 @@ def main():
         if not token:
             break
 
-    added = {}
+    added_counts = {}
     skipped = 0
+    errors = 0
     for vid, vtitle in videos:
-        b = classify_video(vtitle)
-        if not b or b not in bucket_map:
+        bucket = classify_video(vtitle)
+        if not bucket or bucket not in bucket_to_pl:
             skipped += 1
             continue
-        pid, ptitle = bucket_map[b]
-        if vid in existing_cache[pid]:
+        pl = bucket_to_pl[bucket]
+        pid = pl["id"]
+        if vid in pl_existing[pid]:
             continue
         if args.dry_run:
-            print(f"[DRY RUN] Would add '{vtitle[:45]}' -> '{ptitle}'")
-        else:
-            try:
-                yt.playlistItems().insert(
-                    part="snippet",
-                    body={
-                        "snippet": {
-                            "playlistId": pid,
-                            "resourceId": {"kind": "youtube#video", "videoId": vid},
-                        }
-                    },
-                ).execute()
-                existing_cache[pid].add(vid)
-                print(f"Added '{vtitle[:45]}' -> '{ptitle}'")
-            except Exception as exc:
-                print(f"Failed adding {vid} to {ptitle}: {exc}")
-                continue
-        added[ptitle] = added.get(ptitle, 0) + 1
+            print(f"[DRY RUN] Would add '{vtitle[:45]}' -> '{pl['snippet']['title']}'")
+            added_counts[pl["snippet"]["title"]] = added_counts.get(pl["snippet"]["title"], 0) + 1
+            pl_existing[pid].add(vid)
+            continue
+        try:
+            yt.playlistItems().insert(
+                part="snippet",
+                body={
+                    "snippet": {
+                        "playlistId": pid,
+                        "resourceId": {"kind": "youtube#video", "videoId": vid},
+                    }
+                },
+            ).execute()
+            pl_existing[pid].add(vid)
+            added_counts[pl["snippet"]["title"]] = added_counts.get(pl["snippet"]["title"], 0) + 1
+            print(f"[PLAYLIST] Added '{vtitle[:45]}' -> '{pl['snippet']['title']}'", flush=True)
+        except Exception as exc:
+            errors += 1
+            print(f"[PLAYLIST] Insert error ({vid}): {exc}", flush=True)
 
-    total_added = sum(added.values())
-    lines = [f"📂 भाग्यचक्र Auto-Playlist सिंक पूर्ण! (नवीन ॲड: {total_added}, मॅच न झालेले: {skipped})"]
-    for pt, cnt in added.items():
-        lines.append(f"  • {pt}: +{cnt} व्हिडिओ")
-    if not bucket_map:
-        lines.append("⚠️ कोणत्याही प्लेलिस्टचे नाव जुळले नाही. कृपया प्लेलिस्ट नावे तपासा.")
+    total_added = sum(added_counts.values())
+    mode_tag = " (DRY RUN)" if args.dry_run else ""
+    lines = [f"✅ प्लेलिस्ट ऑटो-सिंक पूर्ण{mode_tag}!"]
+    lines.append(f"• तपासलेले व्हिडिओ: {len(videos)} | नवीन जोडलेले: {total_added} | त्रुटी: {errors}")
+    if added_counts:
+        for pname, cnt in added_counts.items():
+            lines.append(f"  + {pname}: {cnt}")
+    else:
+        lines.append("• सर्व व्हिडिओ आधीपासूनच योग्य प्लेलिस्टमध्ये आहेत.")
     report = "\n".join(lines)
-    print(report)
+    print(report, flush=True)
     send_telegram(report)
 
 

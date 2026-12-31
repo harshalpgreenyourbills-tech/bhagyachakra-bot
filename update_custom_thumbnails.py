@@ -1,8 +1,9 @@
 """
-Bhagya Chakra V10.6 — Bulk Custom Thumbnail Updater
-Scans assets/custom_thumbnails/2027/*.png|jpg (plus weekly/ and monthly/),
-matches each file to the corresponding YouTube video by Marathi/English Rashi or date keywords,
-uploads the custom 1280x720 thumbnail, and sends a Telegram completion summary.
+Bhagya Chakra V10.6.1 — Auto Custom Thumbnail Updater
+Scans assets/custom_thumbnails/2027/*.png|jpg (plus optional monthly/ and weekly/),
+matches each file strictly to the right YouTube video (never overwriting January 2027
+Monthly videos with 2027 Annual thumbnails), skips already-unmatched future videos cleanly,
+and sends a Telegram completion summary.
 """
 import argparse
 import json
@@ -27,6 +28,9 @@ RASHI_MAP = {
     "kumbh": ("कुंभ", "kumbh", "aquarius"),
     "meen": ("मीन", "meen", "pisces"),
 }
+
+MONTHLY_KWS = ("मासिक", "monthly")
+ANNUAL_EXCLUDE_KWS = ("मासिक", "monthly", "साप्ताहिक", "weekly", "#shorts", "shorts")
 
 
 def get_credentials() -> Credentials:
@@ -65,6 +69,18 @@ def find_rashi_key(fname: str) -> str | None:
     return None
 
 
+def is_matching_series(vtitle_lower: str, folder_str: str) -> bool:
+    """Strictly separates Annual 2027 videos from January 2027 Monthly / Weekly / Shorts."""
+    is_2027 = ("2027" in vtitle_lower or "२०२७" in vtitle_lower)
+    f_low = folder_str.lower()
+    if "monthly" in f_low:
+        return is_2027 and any(k in vtitle_lower for k in MONTHLY_KWS)
+    if "weekly" in f_low:
+        return ("साप्ताहिक" in vtitle_lower or "weekly" in vtitle_lower)
+    # Default: Annual 2027 folder strictly excludes Monthly, Weekly, and Shorts
+    return is_2027 and not any(k in vtitle_lower for k in ANNUAL_EXCLUDE_KWS)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--folder", default="assets/custom_thumbnails/2027")
@@ -89,7 +105,7 @@ def main():
 
     videos = []
     token = None
-    while len(videos) < 120:
+    while len(videos) < 150:
         resp = yt.playlistItems().list(
             part="snippet,contentDetails", playlistId=uploads_id, maxResults=50, pageToken=token
         ).execute()
@@ -110,8 +126,7 @@ def main():
         match = None
         for vid, vtitle in videos:
             vt = vtitle.lower()
-            is_2027 = ("2027" in vt or "२०२७" in vt)
-            if is_2027 and any(k.lower() in vt for k in kws):
+            if is_matching_series(vt, args.folder) and any(k.lower() in vt for k in kws):
                 match = (vid, vtitle)
                 break
         if not match:
@@ -126,11 +141,11 @@ def main():
             print(f"Updated thumbnail {fpath.name} -> '{vtitle[:50]}' ({vid})")
         updated.append(f"{fpath.name} → {vtitle[:36]}")
 
-    lines = [f"🖼️ कस्टम थंबनेल अपडेट पूर्ण! ({len(updated)} अपडेट, {len(missed)} व्हिडिओ सापडले नाहीत)"]
+    lines = [f"🖼️ कस्टम थंबनेल ऑटो-अपडेट पूर्ण! ({len(updated)} अपडेट, {len(missed)} अजून प्रलंबित)"]
     for u in updated[:15]:
         lines.append(f"  ✅ {u}")
     if missed:
-        lines.append(f"  ⏭️ प्रलंबित: {', '.join(missed[:12])}")
+        lines.append(f"  ⏭️ व्हिडिओ अपलोड बाकी: {', '.join(missed[:12])}")
     report = "\n".join(lines)
     print(report)
     send_telegram(report)
