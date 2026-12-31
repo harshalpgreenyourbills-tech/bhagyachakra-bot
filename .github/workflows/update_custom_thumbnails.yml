@@ -1,0 +1,38 @@
+name: Bulk Update Custom Thumbnails (2027 / Weekly / Monthly)
+
+on:
+  workflow_dispatch:
+    inputs:
+      folder:
+        description: "Folder containing custom thumbnails"
+        required: true
+        default: "assets/custom_thumbnails/2027"
+      dry_run:
+        description: "Dry run only"
+        required: false
+        default: false
+        type: boolean
+
+jobs:
+  update_thumbs:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+      - run: pip install google-api-python-client google-auth google-auth-oauthlib
+      - name: Update thumbnails
+        env:
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          if [ "${{ github.event.inputs.dry_run }}" = "true" ]; then
+            python -u update_custom_thumbnails.py --folder "${{ github.event.inputs.folder }}" --dry-run
+          else
+            python -u update_custom_thumbnails.py --folder "${{ github.event.inputs.folder }}"
+          fi

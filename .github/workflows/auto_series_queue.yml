@@ -1,8 +1,8 @@
 name: Monthly & 2027 Auto Series Queue (Dec 15 - Jan 8)
 
 on:
-  schedule:
-    - cron: "0 4 * * *" # 09:30 AM IST daily (Dec 15 - Jan 8 queue)
+  # V10.6 Fix: Removed duplicate GitHub cron so Cloudflare Worker (09:30 AM IST)
+  # triggers this workflow strictly ONCE per day.
   workflow_dispatch:
 
 jobs:
