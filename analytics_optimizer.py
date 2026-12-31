@@ -52,8 +52,12 @@ def main():
     youtube = build("youtube", "v3", credentials=creds)
     yt_analytics = build("youtubeAnalytics", "v2", credentials=creds)
 
-    end_date = datetime.datetime.now(IST).date()
+    # V10.6 Thinking Brain: use finalized data up to 2 days prior (YouTube Analytics lag)
+    today_ist = datetime.datetime.now(IST).date()
+    end_date = today_ist - datetime.timedelta(days=2)
     start_date = end_date - datetime.timedelta(days=14)
+    target_date_2027 = datetime.date(2027, 1, 22)
+    days_to_target = max(1, (target_date_2027 - today_ist).days)
 
     ch_resp = youtube.channels().list(part="contentDetails,statistics", mine=True).execute()
     ch_item = ch_resp["items"][0]
@@ -162,9 +166,11 @@ Return ONLY valid JSON:
 
     top_vids = sorted(video_summaries, key=lambda x: x["views"], reverse=True)[:3]
     top_lines = "\n".join([f"  {i+1}. {v['views']} views — {v['title'][:42]}..." for i, v in enumerate(top_vids)])
+    est_total_wh = watch_hours_14d
     msg = (
-        f"📊 भाग्यचक्र AI Analytics रिपोर्ट ({end_date.strftime('%d %b %Y')})\n\n"
-        f"👥 Subscribers: {total_subs} (१४ दिवसांत +{subs_14d}) | ⏱️ Watch Time: {watch_hours_14d} तास | ⏳ AVD: {avd_m}:{avd_s:02d}\n"
+        f"📊 भाग्यचक्र AI Analytics रिपोर्ट (अंतिम डेटा: {end_date.strftime('%d %b %Y')} पर्यंत)\n\n"
+        f"👥 Subscribers: {total_subs} (१४ दिवसांत +{subs_14d}) | ⏱️ १४ दिवसांत Watch Time: {est_total_wh} तास | ⏳ AVD: {avd_m}:{avd_s:02d}\n"
+        f"🎯 लक्ष्य (22 Jan 2027): फक्त {days_to_target} दिवस बाकी (4,000 तासांसाठी Studio मधील एकूण तास तपासा)\n"
         f"🏆 टॉप ३ व्हिडिओ:\n{top_lines}"
     )
     if ai_insight_text:
