@@ -1,6 +1,13 @@
 name: Auto Sync YouTube Playlists
 
 on:
+  push:
+    branches: [ main ]
+    paths:
+      - "sync_playlists.py"
+      - ".github/workflows/sync_playlists.yml"
+  schedule:
+    - cron: "30 16 * * *" # 10:00 PM IST daily sync
   workflow_dispatch:
     inputs:
       dry_run:
@@ -8,8 +15,6 @@ on:
         required: false
         default: false
         type: boolean
-  schedule:
-    - cron: "30 16 * * *" # 10:00 PM IST daily sync
 
 jobs:
   sync:
@@ -33,4 +38,15 @@ jobs:
             python -u sync_playlists.py --dry-run
           else
             python -u sync_playlists.py
+          fi
+      - name: Notify Telegram on failure or cancellation
+        if: failure() || cancelled()
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          if [ -n "$TELEGRAM_BOT_TOKEN" ] && [ -n "$TELEGRAM_CHAT_ID" ]; then
+            curl -s -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+              -d chat_id="${TELEGRAM_CHAT_ID}" \
+              --data-urlencode "text=❌ भाग्यचक्र (Auto Sync YouTube Playlists) वर्कफ्लो फेल किंवा रद्द झाला."
           fi

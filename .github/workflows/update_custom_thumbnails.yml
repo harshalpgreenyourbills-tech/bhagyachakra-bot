@@ -1,6 +1,15 @@
 name: Bulk Update Custom Thumbnails (2027 / Weekly / Monthly)
 
 on:
+  push:
+    branches: [ main ]
+    paths:
+      - "update_custom_thumbnails.py"
+      - "assets/custom_thumbnails/**"
+      - ".github/workflows/update_custom_thumbnails.yml"
+  schedule:
+    # Daily at 12:30 PM IST (07:00 UTC) — right after auto_series_queue (11:30 AM IST)
+    - cron: "0 7 * * *"
   workflow_dispatch:
     inputs:
       folder:
@@ -31,8 +40,20 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: |
+          FOLDER="${{ github.event.inputs.folder || 'assets/custom_thumbnails/2027' }}"
           if [ "${{ github.event.inputs.dry_run }}" = "true" ]; then
-            python -u update_custom_thumbnails.py --folder "${{ github.event.inputs.folder }}" --dry-run
+            python -u update_custom_thumbnails.py --folder "$FOLDER" --dry-run
           else
-            python -u update_custom_thumbnails.py --folder "${{ github.event.inputs.folder }}"
+            python -u update_custom_thumbnails.py --folder "$FOLDER"
+          fi
+      - name: Notify Telegram on failure or cancellation
+        if: failure() || cancelled()
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          if [ -n "$TELEGRAM_BOT_TOKEN" ] && [ -n "$TELEGRAM_CHAT_ID" ]; then
+            curl -s -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+              -d chat_id="${TELEGRAM_CHAT_ID}" \
+              --data-urlencode "text=❌ भाग्यचक्र (Bulk Update Custom Thumbnails) वर्कफ्लो फेल किंवा रद्द झाला."
           fi
