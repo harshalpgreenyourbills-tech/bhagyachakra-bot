@@ -20,12 +20,29 @@ export const RemotionRoot: React.FC = () => {
         width={1920}
         height={1080}
         defaultProps={{
+          bgVideoFile: "",
+          chakraFile: "",
+          deityFile: "",
+          zodiacFile: "",
+          swamiFile: "",
+          rashiIndex: 1,
+          rashiLabel: "मेष राशी",
+          heading: "मेष राशी - आजचे भविष्य",
+          highlights: ["आर्थिक लाभ", "आरोग्य उत्तम", "विशेष उपाय: दिवा लावा"],
+          topics: ["money", "career", "remedy"],
+          scores: { health: 84, wealth: 91, love: 79 },
+          luckyColorName: "केशरी",
+          luckyColorHex: "#FF9800",
+          luckyNumber: "९",
+          isIntro: false,
+          showCta: false,
+          dateBadge: "३ जाने. २०२७",
+          tickerText: "॥ श्री स्वामी समर्थ ॥",
+          durationSec: 30,
           sceneType: "money" as const,
           mood: "positive" as const,
-          rashiLabel: "मेष राशी",
-          headline: "१४ जानेवारी नंतर मोठी संधी",
-          keywords: ["धनलाभ योग", "जुने पैसे परत", "शुभ संकेत"],
-          targetPct: 85,
+          v11Hook: "धनलाभ ८६%",
+          targetPct: 86,
           highlightRashiIdx: 0,
         }}
       />
