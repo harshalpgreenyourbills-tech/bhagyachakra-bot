@@ -1,4 +1,4 @@
-name: V11 Dynamic Trial Video Demo (Isolated)
+name: V11 Real Daily Long Trial (Unlisted YouTube)
 
 on:
   push:
@@ -27,8 +27,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends fonts-noto-core ffmpeg
 
-      - name: Install edge-tts
-        run: pip install edge-tts
+      - name: Install dependencies
+        run: pip install edge-tts google-api-python-client google-auth google-auth-oauthlib
 
       - name: Set up Node.js 20
         uses: actions/setup-node@v4
@@ -52,18 +52,14 @@ jobs:
           fi
           npx --prefix remotion remotion browser ensure || true
 
-      - name: Render V11 Trial Video
+      - name: Render & Upload Unlisted YouTube Trial
         env:
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: python -u trial_v11_generator.py
-
-      - name: Upload Trial Video Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: trial-v11-demo
-          path: artifacts/trial_v11/trial_v11_demo.mp4
-          retention-days: 14
 
       - name: Notify Telegram on failure
         if: failure() || cancelled()
@@ -74,5 +70,5 @@ jobs:
           if [ -n "$TELEGRAM_BOT_TOKEN" ] && [ -n "$TELEGRAM_CHAT_ID" ]; then
             curl -s -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
               -d chat_id="${TELEGRAM_CHAT_ID}" \
-              --data-urlencode "text=❌ भाग्यचक्र V11 Trial Video वर्कफ्लो फेल किंवा रद्द झाला."
+              --data-urlencode "text=❌ भाग्यचक्र V11 Real Daily Long Trial (Unlisted) वर्कफ्लो फेल किंवा रद्द झाला."
           fi
