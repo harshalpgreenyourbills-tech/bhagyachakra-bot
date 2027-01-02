@@ -1,12 +1,6 @@
 name: V11 Real Daily Long Trial (Unlisted YouTube)
 
 on:
-  push:
-    branches: [ main ]
-    paths:
-      - "trial_v11_generator.py"
-      - "remotion/src/V11DynamicScenes.tsx"
-      - ".github/workflows/trial_v11_demo.yml"
   workflow_dispatch:
 
 jobs:
