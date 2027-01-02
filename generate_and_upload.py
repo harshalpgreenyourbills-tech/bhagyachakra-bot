@@ -760,6 +760,36 @@ JSON फॉरमॅट:
 }}
 """
 
+    def _call_openai_compat_json(url: str, api_key: str, model_id: str, extra_headers: dict | None = None) -> dict:
+        hdrs = {
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+            "User-Agent": "Mozilla/5.0 (compatible; BhagyaChakraBot/10.7)",
+        }
+        if extra_headers:
+            hdrs.update(extra_headers)
+        payload = {
+            "model": model_id,
+            "messages": [
+                {"role": "system", "content": "Return ONLY a valid JSON object strictly following the requested schema in Marathi Devanagari."},
+                {"role": "user", "content": prompt},
+            ],
+            "temperature": 0.7,
+            "response_format": {"type": "json_object"},
+        }
+        req = urllib.request.Request(
+            url,
+            data=json.dumps(payload).encode("utf-8"),
+            headers=hdrs,
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=90) as resp:
+            body = json.loads(resp.read().decode("utf-8"))
+        raw = body["choices"][0]["message"]["content"].strip()
+        if raw.startswith("```"):
+            raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw, flags=re.IGNORECASE | re.DOTALL).strip()
+        return json.loads(raw)
+
     models_to_try = ["gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3.8-flash"]
     last_error = None
     for model_name in models_to_try:
@@ -776,7 +806,38 @@ JSON फॉरमॅट:
                 last_error = e
                 print(f"Model {model_name} failed: {e}")
                 time.sleep(15)
-    print(f"All Gemini text models hit transient error ({last_error}); building safe fallback structure so run completes cleanly.")
+
+    # V10.7 Fallback Chain Tier 2: Groq Free API (GROQ_API_KEY)
+    groq_key = os.environ.get("GROQ_API_KEY", "").strip()
+    if groq_key:
+        for g_model in ("llama-3.3-70b-versatile", "llama-3.1-8b-instant"):
+            try:
+                print(f"Trying Groq fallback model: {g_model}")
+                return _call_openai_compat_json(
+                    "https://api.groq.com/openai/v1/chat/completions",
+                    groq_key,
+                    g_model,
+                )
+            except Exception as e:
+                last_error = e
+                print(f"Groq {g_model} failed: {e}")
+
+    # V10.7 Fallback Chain Tier 3: OpenRouter Free API (optional OPENROUTER_API_KEY)
+    or_key = os.environ.get("OPENROUTER_API_KEY", "").strip()
+    if or_key:
+        try:
+            print("Trying OpenRouter free fallback model: meta-llama/llama-3.3-70b-instruct:free")
+            return _call_openai_compat_json(
+                "https://openrouter.ai/api/v1/chat/completions",
+                or_key,
+                "meta-llama/llama-3.3-70b-instruct:free",
+                extra_headers={"HTTP-Referer": "https://github.com/harshalpgreenyourbills-tech/bhagyachakra-bot", "X-Title": "BhagyaChakra"},
+            )
+        except Exception as e:
+            last_error = e
+            print(f"OpenRouter failed: {e}")
+
+    print(f"All LLM providers failed ({last_error}); building safe fallback structure (upload guard will block short dummy long-form videos).")
     fallback_parts = []
     if mode == "margashirsha_guruvar":
         titles = [
@@ -1109,13 +1170,21 @@ def _draw_glow_text(base_img, pos, text, font, fill, stroke_fill, stroke_width, 
     draw.text(pos, text, font=font, fill=fill, stroke_width=stroke_width, stroke_fill=stroke_fill, anchor=anchor)
 
 
-def _fit_thumb_font(draw, text: str, font_path: str, max_w: int, start_size: int, min_size: int = 36):
+def _fit_thumb_font(draw, text: str, font_path: str, max_w: int, start_size: int, min_size: int = 26, pad: int = 18):
     sz = start_size
+    safe_w = max(120, max_w - pad)
     while sz >= min_size:
         f = ImageFont.truetype(font_path, sz) if font_path else ImageFont.load_default()
-        if not font_path or draw.textlength(text, font=f) <= max_w:
+        if not font_path:
             return f
-        sz -= 4
+        try:
+            bbox = draw.textbbox((0, 0), text, font=f, stroke_width=8)
+            tw = bbox[2] - bbox[0]
+        except Exception:
+            tw = draw.textlength(text, font=f)
+        if tw <= safe_w:
+            return f
+        sz -= 3
     return ImageFont.truetype(font_path, min_size) if font_path else ImageFont.load_default()
 
 
@@ -2957,6 +3026,30 @@ def main():
     description_text = data["description"]
     if effective_mode in ("long", "weekly", "monthly", "monthly_rashi", "margashirsha_guruvar", "festival", "festival_auto", "annual_2027", "mahavideo_2027") and chapters:
         description_text = f"{description_text}\n\n⏱️ आजच्या राशीभविष्याचे भाग (Chapters):\n" + "\n".join(chapters)
+
+    # V10.7 Safety Guard: block accidental <8 min dummy uploads on long-form videos
+    if effective_mode in ("long", "weekly", "monthly", "monthly_rashi", "annual_2027", "mahavideo_2027"):
+        try:
+            _probe = subprocess.run(
+                [
+                    "ffprobe", "-v", "error", "-show_entries", "format=duration",
+                    "-of", "default=noprint_wrappers=1:nokey=1", str(final_mp4),
+                ],
+                capture_output=True, text=True, check=True, timeout=30,
+            )
+            _dur_sec = float(_probe.stdout.strip() or "0")
+        except Exception as _pe:
+            print(f"[GUARD] ffprobe warning: {_pe}", flush=True)
+            _dur_sec = 9999.0
+        min_required_sec = 480.0
+        if _dur_sec < min_required_sec:
+            guard_msg = (
+                f"🛑 भाग्यचक्र सेफ्टी गार्ड: ({effective_mode}) व्हिडिओ फक्त {_dur_sec / 60:.1f} मिनिटांचा झाला आहे "
+                f"(किमान 8 मिनिटे आवश्यक). खराब/डमी व्हिडिओ YouTube वर अपलोड होण्यापासून थांबवला आहे!"
+            )
+            print(guard_msg, flush=True)
+            send_telegram_alert(guard_msg)
+            raise RuntimeError(f"Video too short ({_dur_sec:.1f}s < {min_required_sec:.0f}s); upload blocked.")
 
     publish_at_utc = compute_publish_at_utc(args.publish_hour_ist, args.publish_minute_ist)
     video_id = upload_to_youtube(
