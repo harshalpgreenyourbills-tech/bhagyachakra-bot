@@ -1,0 +1,78 @@
+name: V11 Dynamic Trial Video Demo (Isolated)
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - "trial_v11_generator.py"
+      - "remotion/src/V11DynamicScenes.tsx"
+      - ".github/workflows/trial_v11_demo.yml"
+  workflow_dispatch:
+
+jobs:
+  build_trial_v11:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install Devanagari fonts & ffmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends fonts-noto-core ffmpeg
+
+      - name: Install edge-tts
+        run: pip install edge-tts
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Cache Remotion dependencies & browser
+        uses: actions/cache@v4
+        with:
+          path: |
+            remotion/node_modules
+            .remotion
+          key: remotion-v83-${{ runner.os }}-${{ hashFiles('remotion/package.json') }}
+          restore-keys: |
+            remotion-v83-${{ runner.os }}-
+
+      - name: Install Remotion deps if missing
+        run: |
+          if [ ! -d "remotion/node_modules" ]; then
+            npm install --prefix remotion --no-audit --no-fund
+          fi
+          npx --prefix remotion remotion browser ensure || true
+
+      - name: Render V11 Trial Video
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: python -u trial_v11_generator.py
+
+      - name: Upload Trial Video Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: trial-v11-demo
+          path: artifacts/trial_v11/trial_v11_demo.mp4
+          retention-days: 14
+
+      - name: Notify Telegram on failure
+        if: failure() || cancelled()
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          if [ -n "$TELEGRAM_BOT_TOKEN" ] && [ -n "$TELEGRAM_CHAT_ID" ]; then
+            curl -s -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+              -d chat_id="${TELEGRAM_CHAT_ID}" \
+              --data-urlencode "text=❌ भाग्यचक्र V11 Trial Video वर्कफ्लो फेल किंवा रद्द झाला."
+          fi
