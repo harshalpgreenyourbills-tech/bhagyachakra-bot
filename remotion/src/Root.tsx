@@ -7,10 +7,28 @@ import {
   ShortEnergeticComp,
   TickerStripComp,
 } from "./BhagyaChakraCompositions";
+import { V11DynamicSceneComp } from "./V11DynamicScenes";
 
 export const RemotionRoot: React.FC = () => {
   return (
     <>
+      <Composition
+        id="V11DynamicScene"
+        component={V11DynamicSceneComp}
+        durationInFrames={1200}
+        fps={24}
+        width={1920}
+        height={1080}
+        defaultProps={{
+          sceneType: "money" as const,
+          mood: "positive" as const,
+          rashiLabel: "मेष राशी",
+          headline: "१४ जानेवारी नंतर मोठी संधी",
+          keywords: ["धनलाभ योग", "जुने पैसे परत", "शुभ संकेत"],
+          targetPct: 85,
+          highlightRashiIdx: 0,
+        }}
+      />
       <Composition
         id="RashiSegment"
         component={RashiSegmentComp}
